@@ -12,7 +12,6 @@ Run it with `python -m invoice_auditor.dispute`.
 """
 
 import hashlib
-import hmac
 import json
 import os
 import re
@@ -24,7 +23,7 @@ import anthropic
 import httpx2
 from pydantic import BaseModel, ConfigDict
 
-from invoice_auditor.common import Money
+from invoice_auditor.common import EXAMPLE_KEY, PHONE, Money, redact
 from invoice_auditor.pricing import Finding
 
 HERE = Path(__file__).parent / "data"
@@ -36,17 +35,6 @@ SYSTEM = (
     " you are given by its invoice and line number, with what was billed, what was agreed and the difference, and say"
     " why in a few words from its evidence. Ask for a credit note for the total. Name no person."
 )
-# Step 7.3's PHONE, PHONE_PLACEHOLDER, pseudonym and redact, byte for byte (a repository test checks it): every UK
-# mobile number, with +44, (0), spaces, hyphens or brackets.
-PHONE = re.compile(
-    r"(?<![0-9+])(?:\+44[ \t-]*(?:\(0\)[ \t-]*)?7|\(07|07)[0-9]{3}\)?[ \t-]*[0-9]{3}[ \t-]*[0-9]{3}(?![0-9])"
-)
-PHONE_PLACEHOLDER = "[phone]"
-# The key for pseudonyms in this step's examples and tests. In production the key comes from the customer's secret
-# store (course 7) and never from a file, because anyone with the key can test a name against a pseudonym.
-EXAMPLE_KEY = b"example-key-for-tests-only"
-# Where a deployment keeps its pseudonym key: in the environment, put there from the secret store, never in a file here.
-KEY_VARIABLE = "AUDITOR_PSEUDONYM_KEY"
 
 
 class Person(BaseModel):
@@ -93,37 +81,6 @@ def load_people(path: Path = HERE / "people.json") -> list[Person]:
     return [Person.model_validate(person) for person in json.loads(path.read_text(encoding="utf-8"))["people"]]
 
 
-def pseudonym(name: str, key: bytes) -> str:
-    """The pseudonym of the person called `name`: "person-" and the first 12 hexadecimal characters of the
-    HMAC-SHA256 of the name under `key`. The name is compared without its case and with its spaces normalised, so
-    "Aisha  Patel" and "AISHA PATEL" are one person. A name of only spaces raises ValueError: "no name to make a
-    pseudonym of"."""
-    normalised = " ".join(name.split()).casefold()
-    if not normalised:
-        raise ValueError("no name to make a pseudonym of")
-    return "person-" + hmac.new(key, normalised.encode("utf-8"), hashlib.sha256).hexdigest()[:12]
-
-
-def redact(text: str, people: list[str], key: bytes) -> str:
-    """`text` with every UK mobile number (as `PHONE` matches it) replaced by "[phone]", and every mention of each
-    of `people` (their full name, or any one word of it, as a whole word, in any case and with any spaces between
-    the words) replaced by "[<their pseudonym>]". Empty names in `people` are skipped.
-
-    Every full name is matched before any single word, so "Tom Smith signed" is Tom Smith even when Tom Reed comes
-    first in `people`; a word on its own that two people share ("Tom") goes to the first of them. The text is read
-    once, from left to right, phone numbers and names together, so a placeholder already written is never changed
-    again.
-    """
-    named = [(person.split(), f"[{pseudonym(person, key)}]") for person in people if person.split()]
-    patterns = [(PHONE.pattern, PHONE_PLACEHOLDER)]
-    for words, placeholder in named:
-        full = r"\s+".join(re.escape(word) for word in words)
-        patterns.append((rf"\b{full}\b", placeholder))
-    patterns += [(rf"\b{re.escape(word)}\b", placeholder) for words, placeholder in named for word in words]
-    either = re.compile("|".join(f"({pattern})" for pattern, _ in patterns), re.IGNORECASE)
-    return either.sub(lambda match: patterns[(match.lastindex or 1) - 1][1], text)
-
-
 def mentions(text: str, people: list[str]) -> int:
     """How many times `text` mentions anyone in `people`: a full name, or any one word of it, as a whole word and in
     any case, as `redact` finds them, each mention counted once."""
@@ -133,6 +90,10 @@ def mentions(text: str, people: list[str]) -> int:
         return 0
     found = re.findall(rf"\b(?:{'|'.join(full + words)})\b", text, flags=re.IGNORECASE)
     return len(found)
+
+
+# Where a deployment keeps its pseudonym key: in the environment, put there from the secret store, never in a file here.
+KEY_VARIABLE = "AUDITOR_PSEUDONYM_KEY"
 
 
 def key_from_environment() -> bytes:
@@ -212,8 +173,9 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
     - for each line of `sent`, in order, no line of the text holding both "<invoice_no> line <line_no>" and its
       difference, each as whole words, so that "INV-8102 line 1" is not found in "INV-8102 line 10": "the draft
       does not give <invoice_no> line <line_no> with its difference, <difference>";
-    - the total is not in the text, as a whole word, so "£30.00" is not found in "£130.00": "the draft does not ask
-      for the total, <total>".
+    - no row that asks for a credit note asks for exactly the total and no other amount, so that "£130.00" is not
+      the total "£30.00", and the total named elsewhere does not count: "the draft does not ask for the total,
+      <total>".
     """
     problems: list[str] = []
     if mentions(text, [person.name for person in people]):
@@ -228,7 +190,9 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
         found_difference = re.compile(rf"(?<![\w.,]){re.escape(line['difference'])}(?![\w])")
         if not any(found_label.search(row) and found_difference.search(row) for row in rows):
             problems.append(f"the draft does not give {label} with its difference, {line['difference']}")
-    if not re.search(rf"(?<![\w.,]){re.escape(sent['total'])}(?!\w)", text):
+    asks = [row for row in rows if "credit note" in row.lower()]
+    amounts = [re.findall(r"[£€]-?[0-9][0-9,]*\.[0-9]{2}", row) for row in asks]
+    if not any(found == [sent["total"]] for found in amounts):
         problems.append(f"the draft does not ask for the total, {sent['total']}")
     return problems
 

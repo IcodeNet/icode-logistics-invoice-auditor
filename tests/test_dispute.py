@@ -7,15 +7,13 @@ from functools import cache
 
 import pytest
 
+from invoice_auditor.common import EXAMPLE_KEY, PHONE_PLACEHOLDER, pseudonym
 from invoice_auditor.dispute import (
-    EXAMPLE_KEY,
-    PHONE_PLACEHOLDER,
     Approval,
     draft_dispute,
     draft_problems,
     load_people,
     model_input,
-    pseudonym,
     recorded_client,
     send,
 )
@@ -112,13 +110,13 @@ def test_a_draft_that_leaves_out_a_line_is_stopped():
 
 @pytest.mark.parametrize("who", ["priya lakhani", "LAKHANI", "Priya"])
 def test_a_phone_number_and_any_mention_of_a_person_are_problems(who):
-    text = f"INV-8102 line 1 £345.50\nCall {who} on 07700 900218. Total £410.26"
+    text = f"INV-8102 line 1 £345.50\nCall {who} on 07700 900218.\nPlease send a credit note for £410.26."
     problems = draft_problems(text, {"lines": [haulage()["lines"][0]], "total": "£410.26"}, PEOPLE)
     assert problems == ["the draft names a person in the register", "the draft holds a UK mobile number"]
 
 
 def test_a_line_and_its_difference_on_different_rows_are_not_a_dispute_of_it():
-    text = "INV-8102 line 1 is wrong.\nWe dispute £345.50 in total, £410.26."
+    text = "INV-8102 line 1 is wrong.\nWe dispute £345.50.\nPlease send a credit note for £410.26."
     problems = draft_problems(text, {"lines": [haulage()["lines"][0]], "total": "£410.26"}, PEOPLE)
     assert problems == ["the draft does not give INV-8102 line 1 with its difference, £345.50"]
 
@@ -169,7 +167,7 @@ def test_a_name_or_number_in_the_charge_or_the_evidence_is_redacted_too():
 
 def test_line_1_is_not_found_in_line_10():
     one = {**haulage()["lines"][0], "difference": "£5.00"}
-    text = "INV-8102 line 10, a difference of £5.00\nTotal £5.00"
+    text = "INV-8102 line 10, a difference of £5.00\nPlease send a credit note for £5.00."
     problems = draft_problems(text, {"lines": [one], "total": "£5.00"}, PEOPLE)
     assert problems == ["the draft does not give INV-8102 line 1 with its difference, £5.00"]
 
@@ -192,16 +190,24 @@ def test_the_invoice_number_is_redacted_too():
 
 
 def test_a_full_name_wins_over_another_persons_first_name():
-    from invoice_auditor.dispute import redact
+    from invoice_auditor.common import redact
 
     people = ["Tom Reed", "Tom Smith"]
     assert redact("Tom Smith signed", people, EXAMPLE_KEY) == f"[{pseudonym('Tom Smith', EXAMPLE_KEY)}] signed"
 
 
-def test_the_total_is_found_as_a_whole_word():
+def test_the_total_is_the_amount_the_credit_note_row_asks_for():
     one = {**haulage()["lines"][0], "difference": "£30.00"}
-    text = "INV-8102 line 1, a difference of £30.00\nPlease send a credit note for £130.00."
-    problems = draft_problems(text, {"lines": [one], "total": "£30.00"}, PEOPLE)
-    assert problems == []
-    problems = draft_problems(text.replace("£30.00", "£3.00"), {"lines": [], "total": "£30.00"}, PEOPLE)
-    assert problems == ["the draft does not ask for the total, £30.00"]
+    sent = {"lines": [one], "total": "£30.00"}
+    good = "INV-8102 line 1, a difference of £30.00\nPlease send a credit note for £30.00."
+    assert draft_problems(good, sent, PEOPLE) == []
+    asks_more = "INV-8102 line 1, a difference of £30.00\nPlease send a credit note for £130.00."
+    assert draft_problems(asks_more, sent, PEOPLE) == ["the draft does not ask for the total, £30.00"]
+    two = "INV-8102 line 1, a difference of £30.00\nPlease send a credit note for £30.00 and £100.00."
+    assert draft_problems(two, sent, PEOPLE) == ["the draft does not ask for the total, £30.00"]
+
+
+def test_a_mobile_number_broken_over_two_lines_is_removed():
+    finding = next(f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) == ("INV-8102", 5))
+    noted = finding.model_copy(update={"line": finding.line.model_copy(update={"note": "call 07700\n900218"})})
+    assert model_input([noted], "Acme Haulage", PEOPLE, EXAMPLE_KEY)["lines"][0]["note"] == f"call {PHONE_PLACEHOLDER}"

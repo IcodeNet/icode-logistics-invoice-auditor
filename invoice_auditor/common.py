@@ -5,9 +5,13 @@ Each part was written in an earlier module of the course, and is named where it 
 event is invented.
 """
 
+import hashlib
+import hmac
+import json
 import re
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -58,6 +62,55 @@ def normalise_ref(written: str) -> str | None:
     where a zero belongs, or a digit too many or too few, gives None: guessing would turn a mistake into a key."""
     match = REFERENCE.fullmatch(SEPARATORS.sub("", written.upper()))
     return f"ACM-{match.group(1)}" if match else None
+
+
+# Step 7.3's PHONE, PHONE_PLACEHOLDER, pseudonym and redact, byte for byte (a repository test checks it): every UK
+# mobile number, with +44, (0), spaces, hyphens, brackets or a line break, and every known name, replaced before a
+# model sees them.
+PHONE = re.compile(
+    r"(?<![0-9+])(?:\+44[ \t\r\n-]*(?:\(0\)[ \t\r\n-]*)?7|\(07|07)"
+    r"[0-9]{3}\)?[ \t\r\n-]*[0-9]{3}[ \t\r\n-]*[0-9]{3}(?![0-9])"
+)
+PHONE_PLACEHOLDER = "[phone]"
+# The key for pseudonyms in the examples and tests. In production the key comes from the customer's secret store
+# (course 7) and never from a file, because anyone with the key can test a name against a pseudonym.
+EXAMPLE_KEY = b"example-key-for-tests-only"
+
+
+def pseudonym(name: str, key: bytes) -> str:
+    """The pseudonym of the person called `name`: "person-" and the first 12 hexadecimal characters of the
+    HMAC-SHA256 of the name under `key`. The name is compared without its case and with its spaces normalised, so
+    "Aisha  Patel" and "AISHA PATEL" are one person. A name of only spaces raises ValueError: "no name to make a
+    pseudonym of"."""
+    normalised = " ".join(name.split()).casefold()
+    if not normalised:
+        raise ValueError("no name to make a pseudonym of")
+    return "person-" + hmac.new(key, normalised.encode("utf-8"), hashlib.sha256).hexdigest()[:12]
+
+
+def redact(text: str, people: list[str], key: bytes) -> str:
+    """`text` with every UK mobile number (as `PHONE` matches it) replaced by "[phone]", and every mention of each
+    of `people` (their full name, or any one word of it, as a whole word, in any case and with any spaces between
+    the words) replaced by "[<their pseudonym>]". Empty names in `people` are skipped.
+
+    Every full name is matched before any single word, so "Tom Smith signed" is Tom Smith even when Tom Reed comes
+    first in `people`; a word on its own that two people share ("Tom") goes to the first of them. The text is read
+    once, from left to right, phone numbers and names together, so a placeholder already written is never changed
+    again.
+    """
+    named = [(person.split(), f"[{pseudonym(person, key)}]") for person in people if person.split()]
+    patterns = [(PHONE.pattern, PHONE_PLACEHOLDER)]
+    for words, placeholder in named:
+        full = r"\s+".join(re.escape(word) for word in words)
+        patterns.append((rf"\b{full}\b", placeholder))
+    patterns += [(rf"\b{re.escape(word)}\b", placeholder) for words, placeholder in named for word in words]
+    either = re.compile("|".join(f"({pattern})" for pattern, _ in patterns), re.IGNORECASE)
+    return either.sub(lambda match: patterns[(match.lastindex or 1) - 1][1], text)
+
+
+def register_names(path: Path) -> list[str]:
+    """The names in the register of people the carriers' text can name (people.json), as `redact` takes them."""
+    return [str(person["name"]) for person in json.loads(path.read_text(encoding="utf-8"))["people"]]
 
 
 def period(moment: datetime) -> str:

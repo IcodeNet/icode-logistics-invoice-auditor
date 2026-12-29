@@ -236,3 +236,19 @@ def test_the_pack_sends_a_dispute_for_every_carrier_with_an_overcharge_to_the_sc
     monkeypatch.setattr(main, "dispute_client", recording)
     main.evidence()
     assert sorted(asked) == ["dispute", "dispute_euro", "dispute_northern"]
+
+
+@pytest.mark.parametrize("value", ['"441614960000"', "441614960000"])
+def test_a_number_sent_as_a_number_or_as_text_is_counted(value):
+    import httpx2
+
+    from invoice_auditor.evidence import request_texts
+
+    body = {"system": "", "messages": [{"role": "user", "content": '{"call": ' + value + "}"}]}
+    request = httpx2.Request("POST", "https://model.example/v1/messages", json=body)
+    assert measure([], None, request_texts([request]), PEOPLE)["personal_data_to_model"] == 1
+
+
+@pytest.mark.parametrize("number", ["07700\n900218", "07700.900123", "07700\r\n900218"])
+def test_a_number_broken_over_lines_or_with_full_stops_is_counted(number):
+    assert measure([], None, [f"call {number}"], PEOPLE)["personal_data_to_model"] == 1

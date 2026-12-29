@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from invoice_auditor.common import EXAMPLE_KEY, PHONE_PLACEHOLDER, register_names
 from invoice_auditor.extract import (
     MAX_TOKENS,
     MODEL,
@@ -23,6 +24,7 @@ from invoice_auditor.ingest import load_contracts
 HERE = Path(__file__).parents[1] / "invoice_auditor" / "data"
 TEXT = (HERE / "ET-5512.txt").read_text(encoding="utf-8")
 EURO = load_contracts().of("acme-euro-invoices")
+PEOPLE = register_names(HERE / "people.json")
 
 
 def invoice(name):
@@ -32,7 +34,7 @@ def invoice(name):
 
 def run(name):
     client, sent = recorded_client(name)
-    return extract(client, TEXT, "ET-5512.txt", EURO), sent
+    return extract(client, TEXT, "ET-5512.txt", EURO, PEOPLE, EXAMPLE_KEY), sent
 
 
 def test_one_request_with_the_schema_and_only_the_invoice_text():
@@ -123,12 +125,16 @@ def test_part_of_an_amount_is_not_the_amount():
 
 def test_lines_that_do_not_add_up_to_the_total_are_named_with_both():
     problems = grounding_problems(changed(invoice("extracted").lines[:4]), TEXT)
-    assert problems == ["the lines add up to 2124.40, and the invoice's total is 2172.40"]
+    assert problems == [
+        "row 5 of the invoice is not in the reply",
+        "the lines add up to 2124.40, and the invoice's total is 2172.40",
+    ]
 
 
 def test_a_line_left_out_with_the_total_lowered_to_match_is_found_from_the_printed_total():
     problems = grounding_problems(changed(invoice("extracted").lines[:4], total="2124.40"), TEXT)
     assert problems == [
+        "row 5 of the invoice is not in the reply",
         "the reply's total 2124.40 is not the invoice's total 2172.40",
         "the lines add up to 2124.40, and the invoice's total is 2172.40",
     ]
@@ -169,7 +175,11 @@ def test_a_changed_currency_sends_the_invoice_to_a_person():
 
 def test_an_invoice_with_no_printed_total_is_for_a_person():
     text = "\n".join(row for row in TEXT.splitlines() if not row.startswith("Total"))
-    assert grounding_problems(invoice("extracted"), text) == ["the invoice prints no total"]
+    # With no Total row the table runs on to the footer, whose row is in no reply.
+    assert grounding_problems(invoice("extracted"), text) == [
+        "row 6 of the invoice is not in the reply",
+        "the invoice prints no single total",
+    ]
 
 
 def test_a_total_written_with_a_thousands_comma_is_read_exactly():
@@ -211,6 +221,7 @@ def test_a_value_found_elsewhere_in_the_text_is_not_the_headers(fields, problem)
 def test_an_amount_elsewhere_in_the_text_is_not_the_printed_total():
     problems = grounding_problems(changed(invoice("extracted").lines[:4], total="2124.40"), NOTED)
     assert problems == [
+        "row 5 of the invoice is not in the reply",
         "the reply's total 2124.40 is not the invoice's total 2172.40",
         "the lines add up to 2124.40, and the invoice's total is 2172.40",
     ]
@@ -243,3 +254,79 @@ def test_a_line_number_is_the_lines_place_in_the_table():
         "line 1: ACM-200301 Fuel surcharge is row 2 of the invoice",
         "line 2: ACM-200301 Transport is row 1 of the invoice",
     ]
+
+
+def test_two_rows_whose_amounts_cancel_cannot_both_be_left_out():
+    extra = (
+        "ACM-200302    Pallet credit        1          100,00\nACM-200302    Pallet debit         1         -100,00\n"
+    )
+    text = TEXT.replace("\nTotal due", "\n" + extra + "Total due", 1)
+    assert grounding_problems(invoice("extracted"), text) == [
+        "row 6 of the invoice is not in the reply",
+        "row 7 of the invoice is not in the reply",
+    ]
+
+
+def test_a_line_left_out_is_found_even_when_another_amount_is_not_an_amount():
+    european = invoice("european_amounts")
+    assert grounding_problems(european.model_copy(update={"lines": european.lines[:4]}), TEXT) == [
+        "row 5 of the invoice is not in the reply"
+    ]
+
+
+def test_a_row_in_the_reply_twice_is_named():
+    lines = invoice("extracted").lines
+    assert "row 5 of the invoice is in the reply 2 times" in grounding_problems(changed([*lines, lines[4]]), TEXT)
+
+
+def test_a_total_above_the_table_is_not_the_invoices():
+    text = TEXT.replace("To: acme-logistics", "Total packages: 12\nTo: acme-logistics")
+    assert grounding_problems(invoice("extracted"), text) == []
+
+
+def test_two_totals_after_the_table_are_not_one_total():
+    text = TEXT + "Total paid (EUR)                            0,00\n"
+    assert grounding_problems(invoice("extracted"), text) == ["the invoice prints no single total"]
+
+
+def test_a_total_that_is_not_an_amount_is_not_read_as_one():
+    text = TEXT.replace("2.172,40", "sNaN")
+    assert grounding_problems(invoice("extracted"), text) == ["the invoice prints no single total"]
+
+
+def test_the_header_ends_at_the_column_headings():
+    # References written as six digits alone, with a date in the foot and none on the header.
+    text = (
+        TEXT.replace("Invoice date: 2026-11-20", "")
+        .replace("ACM-", "")
+        .replace("Total due (EUR)", "Invoice date: 2026-11-20\nTotal due (EUR)")
+    )
+    assert "the invoice date 2026-11-20 is not on the invoice" in grounding_problems(invoice("extracted"), text)
+
+
+def test_rows_are_built_in_the_order_of_their_place_so_each_keeps_its_own_lineage():
+    import httpx2
+
+    from invoice_auditor import extract as main
+
+    body = json.loads((HERE / "recorded.json").read_text(encoding="utf-8"))["extracted"]["body"]
+    reply = json.loads(body["content"][0]["text"])
+    reply["lines"] = list(reversed(reply["lines"]))
+    reversed_body = {**body, "content": [{"type": "text", "text": json.dumps(reply)}]}
+    client = main.anthropic.Anthropic(
+        api_key="test-key-not-real",
+        http_client=httpx2.Client(
+            transport=httpx2.MockTransport(lambda request: httpx2.Response(200, json=reversed_body))
+        ),
+        max_retries=0,
+    )
+    load = extract(client, TEXT, "ET-5512.txt", EURO, PEOPLE, EXAMPLE_KEY)
+    assert [(line.line_no, line.row) for line in load.lines] == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
+
+
+def test_the_model_is_sent_the_text_with_names_and_mobile_numbers_redacted():
+    text = TEXT + "Questions: Dee Marsh on 07700 900218.\n"
+    client, sent = recorded_client("extracted")
+    extract(client, text, "ET-5512.txt", EURO, PEOPLE, EXAMPLE_KEY)
+    body = json.loads(sent[0].content)["messages"][0]["content"]
+    assert "Marsh" not in body and "900218" not in body and PHONE_PLACEHOLDER in body

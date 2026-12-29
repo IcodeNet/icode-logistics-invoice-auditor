@@ -295,6 +295,7 @@ def report(findings: list[Finding], loads: list[Load], admissions: list[Admissio
 
 def november_loads() -> list[Load]:
     """November's loads, as steps 8.2 and 8.3 read them."""
+    from invoice_auditor.common import EXAMPLE_KEY, register_names
     from invoice_auditor.extract import ForAPerson, extract, recorded_client
     from invoice_auditor.ingest import Landing, land_and_read, load_contracts
 
@@ -302,7 +303,8 @@ def november_loads() -> list[Load]:
     loads = land_and_read(Landing(), contracts)
     client, _ = recorded_client("extracted")
     text = (HERE / "ET-5512.txt").read_text(encoding="utf-8")
-    euro = extract(client, text, "ET-5512.txt", contracts.of("acme-euro-invoices"))
+    names = register_names(HERE / "people.json")
+    euro = extract(client, text, "ET-5512.txt", contracts.of("acme-euro-invoices"), names, EXAMPLE_KEY)
     if isinstance(euro, ForAPerson):
         raise ValueError(f"ET-5512.txt is for a person: {'; '.join(euro.reasons)}")
     return [*loads, euro]

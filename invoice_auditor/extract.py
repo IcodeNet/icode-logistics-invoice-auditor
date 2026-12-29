@@ -20,7 +20,7 @@ import httpx2
 from anthropic.types import ParsedMessage
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from invoice_auditor.common import AMOUNT, Load
+from invoice_auditor.common import AMOUNT, EXAMPLE_KEY, Load, redact, register_names
 from invoice_auditor.ingest import Contract, check_rows, load_contracts
 
 HERE = Path(__file__).parent / "data"
@@ -111,29 +111,40 @@ def ask_for_invoice(client: anthropic.Anthropic, text: str) -> ParsedMessage[Ext
     )
 
 
-def from_text(written: str) -> Decimal:
-    """An amount the way Acme Euro Transport writes it, 1.180,00, read exactly."""
-    return Decimal(written.replace(".", "").replace(",", "."))
+# An amount the way Acme Euro Transport writes it: digits with full stops between thousands, a comma, two decimals.
+TEXT_AMOUNT = re.compile(r"-?[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}")
+
+
+def from_text(written: str) -> Decimal | None:
+    """An amount the way Acme Euro Transport writes it, 1.180,00, read exactly, or None for anything else, so that
+    no word such as "sNaN" is ever read as a number."""
+    if not TEXT_AMOUNT.fullmatch(written):
+        return None
+    amount = Decimal(written.replace(".", "").replace(",", "."))
+    return amount if amount.is_finite() else None
 
 
 def printed_total(text: str) -> Decimal | None:
-    """The total the invoice prints: the last word of the first row that starts with "Total", read with `from_text`,
-    or None when no row starts with "Total" or its last word is not an amount."""
-    for row in text.splitlines():
-        words = row.split()
-        if words and words[0] == "Total":
-            try:
-                return from_text(words[-1])
-            except ArithmeticError:
-                return None
-    return None
+    """The total the invoice prints: the last word of the one row that starts with "Total" after the table (after
+    the column headings), read with `from_text`. None when there is no such row, when there is more than one, so
+    that a total is never guessed, or when its last word is not an amount. A row that starts with "Total" above the
+    table, such as "Total packages", is never the invoice's total."""
+    rows = text.splitlines()
+    headings = next((place for place, row in enumerate(rows) if row.split()[:1] == ["Consignment"]), None)
+    if headings is None:
+        return None
+    totals = [row for row in rows[headings + 1 :] if row.split()[:1] == ["Total"]]
+    if len(totals) != 1:
+        return None
+    return from_text(totals[0].split()[-1])
 
 
 def header_value(text: str, label: str) -> str | None:
-    """The word after `label` on the invoice's header, the rows before its first consignment row, or None: so a date
-    or a code that appears further down, on a line or a note, is never read as the header's."""
+    """The word after `label` on the invoice's header, the rows above its column headings (the row that starts with
+    "Consignment"), or None: so a date or a code that appears further down, in the table or a note, is never read as
+    the header's."""
     for row in text.splitlines():
-        if row.lstrip().startswith("ACM-"):
+        if row.split()[:1] == ["Consignment"]:
             return None
         words = row.split()
         size = len(label.split())
@@ -187,11 +198,14 @@ def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
       <quantity> for <amount>, is not a row of the invoice". The text prints no line numbers, so a line's number is
       its place in the table: a line that is a row, but another one, is "line <line_no>: <consignment_ref>
       <service> is row <place> of the invoice". A line whose amount is not an amount is left to the contract.
+    - every row of the table is in the reply exactly once, whatever its amount, so that no row is left out, not even
+      two whose amounts cancel: for each row, in order, "row <place> of the invoice is not in the reply", or "row
+      <place> of the invoice is in the reply <n> times";
     - the total the text prints (`printed_total`), found from the text and never from the reply: when there is none,
-      "the invoice prints no total"; otherwise, when the reply's total is an amount and not that total, "the reply's
-      total <total> is not the invoice's total <printed>", and when every line's amount is an amount and they do not
-      add up to it, "the lines add up to <sum>, and the invoice's total is <printed>". Totals and sums are written
-      with two decimal places.
+      or more than one, "the invoice prints no single total"; otherwise, when the reply's total is an amount and
+      not that total, "the reply's total <total> is not the invoice's total <printed>", and when every line's
+      amount is an amount and they do not add up to it, "the lines add up to <sum>, and the invoice's total is
+      <printed>". Totals and sums are written with two decimal places.
 
     An empty list means every line is a row of the invoice, and the lines add up to the total it prints.
     """
@@ -220,9 +234,18 @@ def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
             problems.append(
                 f"line {line.line_no}: {line.consignment_ref} {line.service} is row {places[0]} of the invoice"
             )
+    counts = {place: 0 for place in range(1, len(rows) + 1)}
+    for line in invoice.lines:
+        if line.line_no in counts:
+            counts[line.line_no] += 1
+    for place, count in counts.items():
+        if count == 0:
+            problems.append(f"row {place} of the invoice is not in the reply")
+        elif count > 1:
+            problems.append(f"row {place} of the invoice is in the reply {count} times")
     printed = printed_total(text)
     if printed is None:
-        problems.append("the invoice prints no total")
+        problems.append("the invoice prints no single total")
         return problems
     if AMOUNT.fullmatch(invoice.total) and Decimal(invoice.total.replace(",", "")) != printed:
         total = Decimal(invoice.total.replace(",", ""))
@@ -235,8 +258,13 @@ def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
     return problems
 
 
-def extract(client: anthropic.Anthropic, text: str, file: str, contract: Contract) -> Load | ForAPerson:
-    """The lines of one text invoice, held to the carrier's contract, or why a person must read it. In this order:
+def extract(
+    client: anthropic.Anthropic, text: str, file: str, contract: Contract, people: list[str], key: bytes
+) -> Load | ForAPerson:
+    """The lines of one text invoice, held to the carrier's contract, or why a person must read it.
+
+    The model never sees the text as the carrier wrote it: step 7.3's `redact` replaces every name in `people` and
+    every UK mobile number first, and the reply is grounded against that same redacted text. Then, in this order:
 
     - a reply that does not fit ExtractedInvoice (`messages.parse` raises Pydantic's ValidationError): "the reply is
       not an invoice"
@@ -247,8 +275,10 @@ def extract(client: anthropic.Anthropic, text: str, file: str, contract: Contrac
       text, consignment_ref, charge from the service by the contract's newest version's `charges`, or the service in
       lower case, amount, the invoice's currency, and an empty note), held to the same contract as a file with
       `check_rows`: file `file`, the contract's carrier, and "<source> v<version>". What the contract refuses is
-      quarantined there, exactly as a row of a file would be.
+      quarantined there, exactly as a row of a file would be. The rows are built in the order of the lines' numbers,
+      each its place in the table, so a row's lineage is its own row of the invoice whatever order the reply gives.
     """
+    text = redact(text, people, key)
     try:
         message = ask_for_invoice(client, text)
     except ValidationError:
@@ -274,7 +304,7 @@ def extract(client: anthropic.Anthropic, text: str, file: str, contract: Contrac
             "currency": invoice.currency,
             "note": "",
         }
-        for line in invoice.lines
+        for line in sorted(invoice.lines, key=lambda line: line.line_no)
     ]
     return check_rows(rows, file, contract.carrier, f"{contract.source} v{version.version}")
 
@@ -288,7 +318,7 @@ if __name__ == "__main__":
     text = (HERE / "ET-5512.txt").read_text(encoding="utf-8")
     client, _ = recorded_client(*REPLIES)
     for name in REPLIES:
-        result = extract(client, text, "ET-5512.txt", contract)
+        result = extract(client, text, "ET-5512.txt", contract, register_names(HERE / "people.json"), EXAMPLE_KEY)
         if isinstance(result, ForAPerson):
             print(f"{name}: for a person: {'; '.join(result.reasons)}")
         else:
