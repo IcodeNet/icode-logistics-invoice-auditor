@@ -1,0 +1,34 @@
+# The auditor's CI workflow: every check, on every push and every pull request. Nothing calls a model, a broker or
+# the internet: the carriers' files, the events and the models' replies are recorded files in invoice_auditor/data.
+name: CI
+on:
+  push:
+  pull_request:
+# The workflow's token may read the code and nothing else.
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    # A run that takes longer than this is stuck, not slow.
+    timeout-minutes: 10
+    steps:
+      # Each action is pinned to a commit, so the code that runs cannot change under the same tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.12'
+          # The uv release the course pins, so `uv sync --locked` reads uv.lock as it was written.
+          version: '0.14.0'
+      - name: Install exactly what uv.lock pins, and fail if it is out of date
+        run: uv sync --locked
+      - name: Lint and layout
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Types, in strict mode
+        run: uv run mypy invoice_auditor
+      - name: Tests
+        run: uv run pytest
+      - name: The gate, which fails the run unless every criterion is met
+        run: uv run python -m invoice_auditor.evidence

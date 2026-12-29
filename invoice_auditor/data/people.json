@@ -1,0 +1,8 @@
+{
+  "_about": "Invented: the register of people the carriers' notes can name, kept by acme-logistics' data protection lead: drivers and the customers' staff who sign for deliveries. No real person; every name is made up.",
+  "people": [
+    {"name": "Priya Lakhani", "role": "driver, Acme Haulage"},
+    {"name": "Sam Okafor", "role": "driver, Acme Northern Freight"},
+    {"name": "Dee Marsh", "role": "recipient, acme-wine-importers"}
+  ]
+}

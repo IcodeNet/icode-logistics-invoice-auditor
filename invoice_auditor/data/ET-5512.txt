@@ -1,0 +1,13 @@
+ACME EURO TRANSPORT B.V. (an invented carrier)
+Invoice ET-5512                                   Invoice date: 2026-11-20
+To: acme-logistics, Midlands depot
+
+Consignment   Service            Qty   Amount (EUR)
+ACM-200301    Transport            1       1.180,00
+ACM-200301    Fuel surcharge       1          94,40
+ACM-200302    Transport            1         760,00
+ACM-200302    Waiting time         2          90,00
+ACM-200302    Pallet exchange      4          48,00
+
+Total due (EUR)                            2.172,40
+Payment within 30 days. Questions: finance desk, Acme Euro Transport.

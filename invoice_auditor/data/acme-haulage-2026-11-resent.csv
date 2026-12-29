@@ -1,0 +1,13 @@
+invoice_no,invoice_date,line_no,consignment_ref,charge,quantity,amount,currency,note
+INV-8101,2026-11-12,1,ACM-200101,delivery,1,412.50,GBP,
+INV-8101,2026-11-12,2,ACM-200101,fuel surcharge,1,39.19,GBP,
+INV-8101,2026-11-12,3,acm 200102,delivery,1,820.00,GBP,
+INV-8101,2026-11-12,4,acm 200102,fuel surcharge,1,77.90,GBP,
+INV-8102,2026-11-12,1,ACM-200103,delivery,1,"1,450.00",GBP,
+INV-8102,2026-11-12,2,ACM-200103,fuel surcharge,1,137.75,GBP,
+INV-8102,2026-11-12,3,ACM-200104,delivery,1,455.00,GBP,
+INV-8102,2026-11-12,4,ACM-200104,tail lift,1,45.00,GBP,
+INV-8102,2026-11-12,5,ACM-200104,detention,2,120.00,GBP,Driver Priya Lakhani waited at the gate; call her on 07700 900218
+INV-8103,2026-11-12,1,200105,delivery,1,388.00,GBP,
+INV-8103,2026-11-12,2,200105,fuel surcharge,1,36.86,GBP,
+INV-8103,2026-11-12,2,200105,fuel surcharge,1,36.86,GBP,

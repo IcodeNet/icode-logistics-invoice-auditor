@@ -1,0 +1,25 @@
+{
+  "_about": "Invented: the checks acme-logistics agrees for every carrier's invoice load before any line of it is reported, each with its severity and the person who answers for it. A stop check that fails holds the whole load back; a warn check that fails is reported and the load goes on. No real company or person.",
+  "checks": [
+    {
+      "name": "the load has lines",
+      "kind": "has lines",
+      "severity": "stop",
+      "owner": "Financial controller, acme-logistics"
+    },
+    {
+      "name": "at most a quarter of the rows quarantined",
+      "kind": "quarantined share",
+      "max_share": "0.25",
+      "severity": "stop",
+      "owner": "Financial controller, acme-logistics"
+    },
+    {
+      "name": "no row quarantined",
+      "kind": "quarantined share",
+      "max_share": "0",
+      "severity": "warn",
+      "owner": "Carrier manager, acme-logistics"
+    }
+  ]
+}

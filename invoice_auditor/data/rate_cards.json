@@ -1,0 +1,65 @@
+{
+  "_about": "Invented: the rate cards acme-logistics agrees with its three carriers for November 2026 deliveries. A tier covers chargeable weights over its lower bound and up to and including its upper bound; the last tier has no upper bound. A fuel surcharge applies from its day until the next one. Chargeable weight is the larger of the actual weight and the volume in cubic centimetres divided by the card's divisor, in whole kilograms rounded up. Detention is charged by the minute beyond the free minutes of each visit. A fee that is not on a card was never agreed. No real company or price.",
+  "cards": [
+    {
+      "carrier": "Acme Haulage",
+      "version": "AH-2026-11",
+      "currency": "GBP",
+      "rounding": "half up",
+      "volumetric_divisor": 5000,
+      "tiers": [
+        {"over_kg": 0, "up_to_kg": 250, "price": "140.00"},
+        {"over_kg": 250, "up_to_kg": 500, "price": "240.00"},
+        {"over_kg": 500, "up_to_kg": 650, "price": "295.00"},
+        {"over_kg": 650, "up_to_kg": 800, "price": "388.00"},
+        {"over_kg": 800, "up_to_kg": 850, "price": "412.50"},
+        {"over_kg": 850, "up_to_kg": 1000, "price": "455.00"},
+        {"over_kg": 1000, "up_to_kg": 2000, "price": "820.00"},
+        {"over_kg": 2000, "up_to_kg": 2500, "price": "1104.50"},
+        {"over_kg": 2500, "up_to_kg": null, "price": "1450.00"}
+      ],
+      "fuel": [
+        {"from_day": "2026-11-02", "percent": "9.5"},
+        {"from_day": "2026-11-16", "percent": "9.0"}
+      ],
+      "fees": {"tail lift": "45.00", "two-person delivery": "35.00"},
+      "detention": {"per_hour": "60.00", "free_minutes": 60}
+    },
+    {
+      "carrier": "Acme Northern Freight",
+      "version": "ANF-2026-11",
+      "currency": "GBP",
+      "rounding": "half even",
+      "volumetric_divisor": 4000,
+      "tiers": [
+        {"over_kg": 0, "up_to_kg": 500, "price": "210.00"},
+        {"over_kg": 500, "up_to_kg": 1000, "price": "365.00"},
+        {"over_kg": 1000, "up_to_kg": 3000, "price": "690.00"},
+        {"over_kg": 3000, "up_to_kg": null, "price": "980.00"}
+      ],
+      "fuel": [
+        {"from_day": "2026-11-02", "percent": "8.5"}
+      ],
+      "fees": {"tail lift": "40.00"},
+      "detention": {"per_hour": "55.00", "free_minutes": 45}
+    },
+    {
+      "carrier": "Acme Euro Transport",
+      "version": "AET-2026-11",
+      "currency": "EUR",
+      "rounding": "half up",
+      "volumetric_divisor": 6000,
+      "tiers": [
+        {"over_kg": 0, "up_to_kg": 500, "price": "480.00"},
+        {"over_kg": 500, "up_to_kg": 1000, "price": "760.00"},
+        {"over_kg": 1000, "up_to_kg": 2000, "price": "1180.00"},
+        {"over_kg": 2000, "up_to_kg": null, "price": "1640.00"}
+      ],
+      "fuel": [
+        {"from_day": "2026-11-02", "percent": "8.0"}
+      ],
+      "fees": {"tail lift": "50.00"},
+      "detention": {"per_hour": "45.00", "free_minutes": 60}
+    }
+  ]
+}

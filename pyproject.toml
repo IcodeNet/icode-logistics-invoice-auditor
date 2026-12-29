@@ -1,0 +1,75 @@
+# The freight invoice and rate-card auditor as a project of its own: what it needs to run, what its checks need, and
+# the settings of each tool. uv.lock pins every package; `uv sync --locked` installs them.
+[project]
+name = "icode-logistics-invoice-auditor"
+version = "0.1.0"
+description = "acme-logistics' freight invoice and rate-card auditor: every carrier's line checked against its rate card and the delivery events, every difference explained to the penny, with the evidence pack finance signs."
+readme = "README.md"
+requires-python = ">=3.12"
+# The exact versions course 6, icode-course-fde-data, pins in its pyproject.toml.
+dependencies = [
+  "anthropic==2.25.0",
+  "httpx2==2.18.2",
+  "polars==2.2.0",
+  "pydantic==2.14.4",
+  "tzdata==2026.6",
+]
+
+[dependency-groups]
+# Only for the checks: `uv sync` installs them too, and a production install leaves them out with --no-dev.
+dev = [
+  "mypy==2.5.0",
+  "pytest==9.2.0",
+  "ruff==0.17.8",
+]
+
+[tool.uv]
+# An application, not a library: uv installs its dependencies and never builds the folder as a package.
+package = false
+# Every package the course's requirements.lock also pins stays at the course's version, so the code here runs on
+# exactly what the course tested.
+constraint-dependencies = [
+  "annotated-types==0.8.0",
+  "anyio==4.16.0",
+  "ast-serialize==0.13.1",
+  "colorama==0.4.6",
+  "docstring-parser==0.18.0",
+  "h11==0.16.0",
+  "httpcore2==2.18.2",
+  "httpx2-jsfetch==1.0",
+  "idna==3.22",
+  "iniconfig==2.3.1",
+  "jiter==0.21.0",
+  "librt==0.17.0",
+  "mypy-extensions==1.2.0",
+  "opentelemetry-api==1.46.2",
+  "packaging==26.4",
+  "pathspec==1.0.4",
+  "pluggy==1.7.0",
+  "polars-runtime-32==2.2.0",
+  "pydantic-core==2.50.5",
+  "pygments==2.21.1",
+  "sniffio==1.3.1",
+  "truststore==0.10.5",
+  "typing-extensions==4.16.0",
+  "typing-inspection==0.4.5",
+]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["invoice_auditor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --tb=short"
