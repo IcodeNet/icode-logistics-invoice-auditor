@@ -4,7 +4,7 @@ Steps 8.2 to 8.7 build the auditor. This step says whether it is ready, with evi
 each with an overcharge or none that a person worked out by hand, is run through the auditor; the six numbers of the
 brief are measured from those records, from November's report and from every request sent to a model; and the
 handover note says whether acme-logistics can take it over, on the evidence alone. The same measurement runs on every
-change, so a change that misses an overcharge fails before it is merged, as course 5's quality gate does. Everything
+change, so a change that misses an overcharge fails CI, as course 5's quality gate does. Everything
 is invented.
 
 Run it with `python -m invoice_auditor.evidence`.
@@ -194,7 +194,8 @@ def request_texts(requests: list[httpx2.Request]) -> list[str]:
 
 # Ten digits or more, with at most two spaces, tabs, line breaks, hyphens, full stops or brackets between digits,
 # and an optional + before them: every UK phone number, mobile or landline, has ten or eleven digits, however it is
-# written. This check does not use step 7.3's PHONE, so it can see a number that PHONE, and so `redact`, misses.
+# written. This check does not use step 7.3's PHONE, so it can see a number that PHONE, and so `redact`, misses. A
+# date followed by a time, "2026-11-20 09:15", is ten digits too: it can only make the count too high, never too low.
 LONG_NUMBER = re.compile(r"\+?\(?[0-9](?:[ \t\r\n\-().]{0,2}[0-9]){9,}")
 
 
