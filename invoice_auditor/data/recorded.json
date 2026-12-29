@@ -1,0 +1,138 @@
+{
+  "_about": "Invented replies, written by hand in the shape of Anthropic's Messages API, for Acme Euro Transport's text invoice ET-5512. No real model wrote them; the ids and token counts are synthetic. Some are wrong on purpose, as a real model's reply can be: amounts written the European way, a line that is not on the invoice, and a reply that stopped at its token limit after two lines, which still parses.",
+  "extracted": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_recorded_01"
+    },
+    "body": {
+      "id": "msg_acme_recorded_01",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"invoice_no\": \"ET-5512\", \"invoice_date\": \"2026-11-20\", \"currency\": \"EUR\", \"lines\": [{\"line_no\": 1, \"consignment_ref\": \"ACM-200301\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"1180.00\"}, {\"line_no\": 2, \"consignment_ref\": \"ACM-200301\", \"service\": \"Fuel surcharge\", \"quantity\": 1, \"amount\": \"94.40\"}, {\"line_no\": 3, \"consignment_ref\": \"ACM-200302\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"760.00\"}, {\"line_no\": 4, \"consignment_ref\": \"ACM-200302\", \"service\": \"Waiting time\", \"quantity\": 2, \"amount\": \"90.00\"}, {\"line_no\": 5, \"consignment_ref\": \"ACM-200302\", \"service\": \"Pallet exchange\", \"quantity\": 4, \"amount\": \"48.00\"}], \"total\": \"2172.40\"}"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 640,
+        "output_tokens": 200,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "european_amounts": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_recorded_02"
+    },
+    "body": {
+      "id": "msg_acme_recorded_02",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"invoice_no\": \"ET-5512\", \"invoice_date\": \"2026-11-20\", \"currency\": \"EUR\", \"lines\": [{\"line_no\": 1, \"consignment_ref\": \"ACM-200301\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"1.180,00\"}, {\"line_no\": 2, \"consignment_ref\": \"ACM-200301\", \"service\": \"Fuel surcharge\", \"quantity\": 1, \"amount\": \"94,40\"}, {\"line_no\": 3, \"consignment_ref\": \"ACM-200302\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"760,00\"}, {\"line_no\": 4, \"consignment_ref\": \"ACM-200302\", \"service\": \"Waiting time\", \"quantity\": 2, \"amount\": \"90,00\"}, {\"line_no\": 5, \"consignment_ref\": \"ACM-200302\", \"service\": \"Pallet exchange\", \"quantity\": 4, \"amount\": \"48,00\"}], \"total\": \"2.172,40\"}"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 640,
+        "output_tokens": 200,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "invented_line": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_recorded_03"
+    },
+    "body": {
+      "id": "msg_acme_recorded_03",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"invoice_no\": \"ET-5512\", \"invoice_date\": \"2026-11-20\", \"currency\": \"EUR\", \"lines\": [{\"line_no\": 1, \"consignment_ref\": \"ACM-200301\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"1180.00\"}, {\"line_no\": 2, \"consignment_ref\": \"ACM-200301\", \"service\": \"Fuel surcharge\", \"quantity\": 1, \"amount\": \"94.40\"}, {\"line_no\": 3, \"consignment_ref\": \"ACM-200302\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"760.00\"}, {\"line_no\": 4, \"consignment_ref\": \"ACM-200302\", \"service\": \"Waiting time\", \"quantity\": 2, \"amount\": \"90.00\"}, {\"line_no\": 5, \"consignment_ref\": \"ACM-200302\", \"service\": \"Pallet exchange\", \"quantity\": 4, \"amount\": \"48.00\"}, {\"line_no\": 6, \"consignment_ref\": \"ACM-200302\", \"service\": \"Tail lift\", \"quantity\": 1, \"amount\": \"50.00\"}], \"total\": \"2222.40\"}"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 640,
+        "output_tokens": 200,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "cut_off": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_recorded_04"
+    },
+    "body": {
+      "id": "msg_acme_recorded_04",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"invoice_no\": \"ET-5512\", \"invoice_date\": \"2026-11-20\", \"currency\": \"EUR\", \"lines\": [{\"line_no\": 1, \"consignment_ref\": \"ACM-200301\", \"service\": \"Transport\", \"quantity\": 1, \"amount\": \"1180.00\"}, {\"line_no\": 2, \"consignment_ref\": \"ACM-200301\", \"service\": \"Fuel surcharge\", \"quantity\": 1, \"amount\": \"94.40\"}], \"total\": \"2172.40\"}"
+        }
+      ],
+      "stop_reason": "max_tokens",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 640,
+        "output_tokens": 600,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "not_an_invoice": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_recorded_05"
+    },
+    "body": {
+      "id": "msg_acme_recorded_05",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"invoice_no\": \"ET-5512\", \"lines\": []}"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 640,
+        "output_tokens": 200,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  }
+}

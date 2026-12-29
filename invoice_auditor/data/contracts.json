@@ -1,0 +1,99 @@
+{
+  "_about": "Invented: the contracts acme-logistics agrees with each source of the freight invoice auditor: each carrier's invoice layout, version by version, with the moment it is agreed from, and the delivery events' lateness limit. Each names the person who answers for the source. No real company or person.",
+  "invoices": [
+    {
+      "source": "acme-haulage-invoices",
+      "carrier": "Acme Haulage",
+      "owner": "Accounts lead, Acme Haulage",
+      "kind": "csv",
+      "versions": [
+        {
+          "version": "1",
+          "agreed_from": "2026-01-05T00:00:00+00:00",
+          "columns": {
+            "invoice_no": "invoice_no",
+            "invoice_date": "invoice_date",
+            "line_no": "line_no",
+            "consignment_ref": "consignment_ref",
+            "charge": "charge",
+            "quantity": "quantity",
+            "amount": "amount",
+            "currency": "currency",
+            "note": "note"
+          },
+          "charges": {}
+        }
+      ]
+    },
+    {
+      "source": "acme-northern-invoices",
+      "carrier": "Acme Northern Freight",
+      "owner": "Billing manager, Acme Northern Freight",
+      "kind": "csv",
+      "versions": [
+        {
+          "version": "2",
+          "agreed_from": "2026-11-16T00:00:00+00:00",
+          "columns": {
+            "Invoice": "invoice_no",
+            "Date": "invoice_date",
+            "Line": "line_no",
+            "Consignment": "consignment_ref",
+            "Service": "charge",
+            "Qty": "quantity",
+            "Net amount": "amount",
+            "Currency": "currency",
+            "Notes": "note"
+          },
+          "charges": {
+            "Haulage": "delivery",
+            "Fuel": "fuel surcharge",
+            "Waiting time": "detention"
+          }
+        },
+        {
+          "version": "1",
+          "agreed_from": "2026-03-02T00:00:00+00:00",
+          "columns": {
+            "Invoice": "invoice_no",
+            "Date": "invoice_date",
+            "Line": "line_no",
+            "Consignment": "consignment_ref",
+            "Service": "charge",
+            "Qty": "quantity",
+            "Net": "amount",
+            "Currency": "currency"
+          },
+          "charges": {
+            "Haulage": "delivery",
+            "Fuel": "fuel surcharge",
+            "Waiting time": "detention"
+          }
+        }
+      ]
+    },
+    {
+      "source": "acme-euro-invoices",
+      "carrier": "Acme Euro Transport",
+      "owner": "Finance desk, Acme Euro Transport",
+      "kind": "text",
+      "versions": [
+        {
+          "version": "1",
+          "agreed_from": "2026-06-01T00:00:00+00:00",
+          "columns": {},
+          "charges": {
+            "Transport": "delivery",
+            "Fuel surcharge": "fuel surcharge",
+            "Waiting time": "detention"
+          }
+        }
+      ]
+    }
+  ],
+  "events": {
+    "source": "delivery-events",
+    "owner": "Transport systems lead, acme-logistics",
+    "lateness_hours": 96
+  }
+}

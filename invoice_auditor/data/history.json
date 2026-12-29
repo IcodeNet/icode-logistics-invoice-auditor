@@ -1,0 +1,8 @@
+{
+  "_about": "Invented: the October 2026 lines that acme-logistics' accounts team approved and paid before the auditor existed, by carrier and charge. Kept for the evidence only: a charge paid before is not a charge agreed. No real company or payment.",
+  "paid": [
+    {"carrier": "Acme Northern Freight", "invoice_no": "NF-3190", "charge": "pallet exchange", "amount": "36.00", "currency": "GBP"},
+    {"carrier": "Acme Euro Transport", "invoice_no": "ET-5390", "charge": "pallet exchange", "amount": "24.00", "currency": "EUR"},
+    {"carrier": "Acme Haulage", "invoice_no": "INV-7004", "charge": "tail lift", "amount": "45.00", "currency": "GBP"}
+  ]
+}

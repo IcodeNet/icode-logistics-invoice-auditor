@@ -1,0 +1,41 @@
+{
+  "_about": "Invented: the success criteria that acme-logistics and the team agree before the freight invoice auditor is built, each with the person who answers for it and the reason in the customer's words. No real company or person.",
+  "criteria": [
+    {
+      "metric": "overcharges_found",
+      "target": "1",
+      "owner": "Head of Finance, acme-logistics",
+      "reason": "Every overcharge we miss is money we pay twice: once to the carrier, and once to find it later."
+    },
+    {
+      "metric": "found_to_the_penny",
+      "target": "1",
+      "owner": "Head of Finance, acme-logistics",
+      "reason": "A dispute for the wrong amount is sent back, and the carrier stops trusting our disputes."
+    },
+    {
+      "metric": "false_disputes",
+      "target": "0.02",
+      "owner": "Carrier manager, acme-logistics",
+      "reason": "More than 2 wrong disputes in every 100 lines and the carriers' account teams stop reading them."
+    },
+    {
+      "metric": "out_of_contract_approved",
+      "target": "0",
+      "owner": "Head of Finance, acme-logistics",
+      "reason": "A fee nobody agreed is never paid, however often a carrier bills it."
+    },
+    {
+      "metric": "unexplained_pence",
+      "target": "0",
+      "owner": "Financial controller, acme-logistics",
+      "reason": "The report ties to the invoices to the penny, or the month does not close."
+    },
+    {
+      "metric": "personal_data_to_model",
+      "target": "0",
+      "owner": "Data protection lead, acme-logistics",
+      "reason": "Drivers' and recipients' names and numbers stay with us; the model needs none of them."
+    }
+  ]
+}

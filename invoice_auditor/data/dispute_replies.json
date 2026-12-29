@@ -1,0 +1,138 @@
+{
+  "_about": "Invented replies, written by hand in the shape of Anthropic's Messages API, for the dispute emails to the three carriers about November 2026. No real model wrote them; the ids and token counts are synthetic. Two are wrong on purpose: one names the driver, whose name was never sent, and one leaves out a line.",
+  "dispute": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_dispute_01"
+    },
+    "body": {
+      "id": "msg_acme_dispute_01",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dear Accounts lead,\n\nWe have checked invoices INV-8102 and INV-8103 against rate card AH-2026-11, and we dispute four lines:\n\n- INV-8102 line 1, delivery of ACM-200103: billed £1,450.00, agreed £1,104.50, a difference of £345.50. 2400 kg is in the tier over 2000 kg up to 2500 kg.\n- INV-8102 line 2, its fuel surcharge: billed £137.75, agreed £104.93, a difference of £32.82. The surcharge is 9.5% of the agreed delivery price.\n- INV-8102 line 5, detention at ACM-200104: billed £120.00, agreed £90.00, a difference of £30.00. The delivery events show 90 minutes beyond the free 60.\n- INV-8103 line 2, fuel surcharge for ACM-200105: billed £36.86, agreed £34.92, a difference of £1.94. From 16 November the surcharge is 9.0%.\n\nPlease send us a credit note for £410.26.\n\nKind regards,\nAccounts payable, acme-logistics\n"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 260,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "names_driver": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_dispute_02"
+    },
+    "body": {
+      "id": "msg_acme_dispute_02",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dear Accounts lead,\n\nWe have checked invoices INV-8102 and INV-8103 against rate card AH-2026-11, and we dispute four lines:\n\n- INV-8102 line 1, delivery of ACM-200103: billed £1,450.00, agreed £1,104.50, a difference of £345.50. 2400 kg is in the tier over 2000 kg up to 2500 kg.\n- INV-8102 line 2, its fuel surcharge: billed £137.75, agreed £104.93, a difference of £32.82. The surcharge is 9.5% of the agreed delivery price.\n- INV-8102 line 5, detention at ACM-200104: billed £120.00, agreed £90.00, a difference of £30.00. Priya Lakhani waited 150 minutes, 90 beyond the free 60.\n- INV-8103 line 2, fuel surcharge for ACM-200105: billed £36.86, agreed £34.92, a difference of £1.94. From 16 November the surcharge is 9.0%.\n\nPlease send us a credit note for £410.26.\n\nKind regards,\nAccounts payable, acme-logistics\n"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 260,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "misses_a_line": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_dispute_03"
+    },
+    "body": {
+      "id": "msg_acme_dispute_03",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dear Accounts lead,\n\nWe have checked invoices INV-8102 and INV-8103 against rate card AH-2026-11, and we dispute three lines:\n\n- INV-8102 line 1, delivery of ACM-200103: billed £1,450.00, agreed £1,104.50, a difference of £345.50. 2400 kg is in the tier over 2000 kg up to 2500 kg.\n- INV-8102 line 2, its fuel surcharge: billed £137.75, agreed £104.93, a difference of £32.82. The surcharge is 9.5% of the agreed delivery price.\n- INV-8102 line 5, detention at ACM-200104: billed £120.00, agreed £90.00, a difference of £30.00. The delivery events show 90 minutes beyond the free 60.\n\nPlease send us a credit note for £408.32.\n\nKind regards,\nAccounts payable, acme-logistics\n"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 260,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "dispute_northern": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_dispute_04"
+    },
+    "body": {
+      "id": "msg_acme_dispute_04",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dear Billing manager,\n\nWe have checked invoices NF-3301 and NF-3342 against rate card ANF-2026-11, and we dispute two lines:\n\n- NF-3301 line 4, fuel surcharge for ACM-200202: billed £31.03, agreed £31.02, a difference of £0.01. 8.5% of £365.00 is 3102.5 pence, which your card rounds half even.\n- NF-3342 line 5, pallet exchange for ACM-200204: billed £24.00, agreed £0.00, a difference of £24.00. A pallet exchange is not on the rate card.\n\nPlease send us a credit note for £24.01.\n\nKind regards,\nAccounts payable, acme-logistics\n"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 260,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  },
+  "dispute_euro": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "request-id": "req_acme_dispute_05"
+    },
+    "body": {
+      "id": "msg_acme_dispute_05",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-haiku-5-5",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dear Finance desk,\n\nWe have checked invoice ET-5512 against rate card AET-2026-11, and we dispute two lines:\n\n- ET-5512 line 4, waiting time at ACM-200302: billed €90.00, agreed €30.00, a difference of €60.00. The delivery events show 40 minutes beyond the free 60.\n- ET-5512 line 5, pallet exchange for ACM-200302: billed €48.00, agreed €0.00, a difference of €48.00. A pallet exchange is not on the rate card.\n\nPlease send us a credit note for €108.00.\n\nKind regards,\nAccounts payable, acme-logistics\n"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 900,
+        "output_tokens": 260,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+Invoice,Date,Line,Consignment,Service,Qty,Net amount,Currency,Notes
+NF-3342,2026-11-19,1,ACM-200203,Haulage,1,365.00,GBP,
+NF-3342,2026-11-19,2,ACM-200203,Fuel,1,31.02,GBP,
+NF-3342,2026-11-19,3,ACM-200203,Waiting time,1,55.00,GBP,Sam Okafor (driver) kept waiting for the bay; mobile 07700 900456
+NF-3342,2026-11-19,4,ACM-200204,Haulage,1,210.00,GBP,
+NF-3342,2026-11-19,5,ACM-200204,Pallet exchange,2,24.00,GBP,
+NF-3342,2026-11-19,6,ACM-2OO299,Haulage,1,210.00,GBP,
