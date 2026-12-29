@@ -106,16 +106,66 @@ def test_a_report_from_a_load_that_failed_its_gate_leaves_its_lines_out_and_says
     assert str(northern.control) == "£1,144.68" and str(northern.unexplained) == "£0.00"
 
 
-def test_a_line_the_findings_leave_out_is_unexplained_not_hidden():
-    missing = [f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) != ("INV-8102", 4)]
-    haulage = next(s for s in report(missing, LOADS, passed()).sections if s.carrier == "Acme Haulage")
-    assert haulage.unexplained == Money(minor=4500, currency="GBP")
+def finding_for(invoice_no, line_no):
+    return next(f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) == (invoice_no, line_no))
 
 
-def test_a_line_counted_twice_is_unexplained_below_zero():
-    twice = [*FINDINGS, next(f for f in FINDINGS if f.line.invoice_no == "INV-8102")]
-    haulage = next(s for s in report(twice, LOADS, passed()).sections if s.carrier == "Acme Haulage")
-    assert haulage.unexplained.minor < 0
+def test_a_line_left_out_is_named_not_hidden():
+    missing = [f for f in FINDINGS if f is not finding_for("INV-8102", 4)]
+    with pytest.raises(ValueError) as refused:
+        report(missing, LOADS, passed())
+    assert str(refused.value) == "acme-haulage-2026-11.csv row 8 has no finding"
+
+
+def test_a_line_counted_twice_is_named():
+    with pytest.raises(ValueError) as refused:
+        report([*FINDINGS, finding_for("INV-8102", 1)], LOADS, passed())
+    assert str(refused.value) == "acme-haulage-2026-11.csv row 5 has more than one finding"
+
+
+def test_a_line_left_out_and_another_of_the_same_amount_doubled_does_not_tie():
+    # NF-3342 line 1 and NF-3301 line 3 both bill £365.00: their amounts cancel, their identities do not.
+    swapped = [f for f in FINDINGS if f is not finding_for("NF-3342", 1)] + [finding_for("NF-3301", 3)]
+    with pytest.raises(ValueError) as refused:
+        report(swapped, LOADS, passed())
+    assert str(refused.value) == "acme-northern-2026-11-a.csv row 3 has more than one finding"
+
+
+def test_a_finding_for_a_row_that_is_not_an_accepted_line_is_refused():
+    copy = finding_for("NF-3301", 1)
+    stray = copy.model_copy(update={"line": copy.line.model_copy(update={"row": 5})})
+    with pytest.raises(ValueError) as refused:
+        report([*FINDINGS, stray], LOADS, passed())
+    assert str(refused.value) == "acme-northern-2026-11-a.csv row 5 is not an accepted line"
+
+
+def test_a_finding_from_a_file_in_no_load_is_refused():
+    copy = finding_for("NF-3301", 1)
+    stray = copy.model_copy(update={"line": copy.line.model_copy(update={"file": "elsewhere.csv"})})
+    with pytest.raises(ValueError) as refused:
+        report([*FINDINGS, stray], LOADS, passed())
+    assert str(refused.value) == "elsewhere.csv row 1 is in no load"
+
+
+def test_every_quarantined_row_and_warning_of_a_passed_load_is_in_the_report():
+    result = report(FINDINGS, LOADS, passed())
+    assert [(q.file, q.row, q.value) for q in result.quarantined] == [
+        ("acme-northern-2026-11-a.csv", 5, "STG"),
+        ("acme-haulage-2026-11.csv", 12, "INV-8103/2"),
+    ]
+    assert result.warnings == [
+        "acme-northern-2026-11-a.csv: warn: no row quarantined: 1 of 5 rows quarantined, more than 0",
+        "acme-haulage-2026-11.csv: warn: no row quarantined: 1 of 12 rows quarantined, more than 0",
+    ]
+
+
+def test_a_held_loads_quarantine_and_warnings_are_not_listed_as_reported():
+    loads = [*LOADS[:2], held_back(LOADS[2]), LOADS[3]]
+    admissions = [admit(load, CHECKS) for load in loads]
+    findings = [f for f in FINDINGS if f.line.file != "acme-northern-2026-11-b.csv"]
+    result = report(findings, loads, admissions)
+    assert all(q.file != "acme-northern-2026-11-b.csv" for q in result.quarantined)
+    assert all(not w.startswith("acme-northern-2026-11-b.csv") for w in result.warnings)
 
 
 def test_control_totals_come_from_the_loads_per_carrier_month_and_currency():
@@ -176,3 +226,11 @@ def test_a_refused_line_is_in_the_refused_group_and_still_ties_out():
     group = section.groups[-1]
     assert (group.status, group.lines, group.billed, group.agreed.minor) == ("refused", 1, euro.billed, 0)
     assert section.unexplained.minor == 0
+
+
+def test_a_finding_whose_billed_amount_is_not_its_lines_shows_as_unexplained():
+    changed = finding_for("INV-8102", 4)
+    wrong = changed.model_copy(update={"billed": Money(minor=4000, currency="GBP")})
+    findings = [wrong if f is changed else f for f in FINDINGS]
+    haulage = next(s for s in report(findings, LOADS, passed()).sections if s.carrier == "Acme Haulage")
+    assert haulage.unexplained == Money(minor=500, currency="GBP")

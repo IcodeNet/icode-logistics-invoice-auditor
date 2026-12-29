@@ -114,7 +114,7 @@ def test_a_draft_that_leaves_out_a_line_is_stopped():
 def test_a_phone_number_and_any_mention_of_a_person_are_problems(who):
     text = f"INV-8102 line 1 £345.50\nCall {who} on 07700 900218. Total £410.26"
     problems = draft_problems(text, {"lines": [haulage()["lines"][0]], "total": "£410.26"}, PEOPLE)
-    assert problems == ["the draft names a person in the register", "the draft holds a phone number"]
+    assert problems == ["the draft names a person in the register", "the draft holds a UK mobile number"]
 
 
 def test_a_line_and_its_difference_on_different_rows_are_not_a_dispute_of_it():
@@ -172,3 +172,36 @@ def test_line_1_is_not_found_in_line_10():
     text = "INV-8102 line 10, a difference of £5.00\nTotal £5.00"
     problems = draft_problems(text, {"lines": [one], "total": "£5.00"}, PEOPLE)
     assert problems == ["the draft does not give INV-8102 line 1 with its difference, £5.00"]
+
+
+@pytest.mark.parametrize(
+    "number", ["07700 900218", "07700-900218", "+44 (0)7700 900218", "(07700) 900218", "+447700900218"]
+)
+def test_every_way_of_writing_a_uk_mobile_number_is_removed_before_the_model(number):
+    finding = next(f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) == ("INV-8102", 5))
+    noted = finding.model_copy(update={"line": finding.line.model_copy(update={"note": f"call {number}"})})
+    sent = model_input([noted], "Acme Haulage", PEOPLE, EXAMPLE_KEY)
+    assert sent["lines"][0]["note"] == f"call {PHONE_PLACEHOLDER}"
+
+
+def test_the_invoice_number_is_redacted_too():
+    finding = next(f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) == ("INV-8102", 1))
+    line = finding.line.model_copy(update={"invoice_no": "INV-8102 Priya Lakhani 07700 900218"})
+    sent = model_input([finding.model_copy(update={"line": line})], "Acme Haulage", PEOPLE, EXAMPLE_KEY)
+    assert "Lakhani" not in sent["lines"][0]["invoice_no"] and "900218" not in sent["lines"][0]["invoice_no"]
+
+
+def test_a_full_name_wins_over_another_persons_first_name():
+    from invoice_auditor.dispute import redact
+
+    people = ["Tom Reed", "Tom Smith"]
+    assert redact("Tom Smith signed", people, EXAMPLE_KEY) == f"[{pseudonym('Tom Smith', EXAMPLE_KEY)}] signed"
+
+
+def test_the_total_is_found_as_a_whole_word():
+    one = {**haulage()["lines"][0], "difference": "£30.00"}
+    text = "INV-8102 line 1, a difference of £30.00\nPlease send a credit note for £130.00."
+    problems = draft_problems(text, {"lines": [one], "total": "£30.00"}, PEOPLE)
+    assert problems == []
+    problems = draft_problems(text.replace("£30.00", "£3.00"), {"lines": [], "total": "£30.00"}, PEOPLE)
+    assert problems == ["the draft does not ask for the total, £30.00"]

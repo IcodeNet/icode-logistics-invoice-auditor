@@ -11,7 +11,7 @@ from invoice_auditor.dispute import KEY_VARIABLE, key_from_environment
 def test_the_data_paths_do_not_depend_on_the_current_folder(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)  # a folder with none of the data files; the package is already imported
     records, measured = evidence.evidence()
-    assert len(records) == 13 and measured["unexplained_pence"] == 0
+    assert len(records) == 15 and measured["unexplained_pence"] == 0
 
 
 def test_the_pseudonym_key_comes_from_the_environment(monkeypatch):

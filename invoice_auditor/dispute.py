@@ -3,7 +3,7 @@ person approves it.
 
 Step 8.6 gives finance a report it can act on. Acting on it means writing to each carrier: these lines, these amounts,
 and why. A model drafts the email from the findings, so each one reads well and explains its evidence. The notes on
-some lines name the driver who waited and give a phone number; the model needs neither, so each name becomes a keyed
+some lines name the driver who waited and give a mobile number; the model needs neither, so each name becomes a keyed
 pseudonym and each number is removed before anything is sent to it, as step 7.3 keeps personal data out of the model.
 The draft is checked, and it goes to the carrier only after a named person approves exactly that text. The model is
 played by recorded replies. Everything is invented.
@@ -36,8 +36,11 @@ SYSTEM = (
     " you are given by its invoice and line number, with what was billed, what was agreed and the difference, and say"
     " why in a few words from its evidence. Ask for a credit note for the total. Name no person."
 )
-# As step 7.3 writes it: a UK mobile number, 07 or +44 7, then nine digits, with or without the usual spaces.
-PHONE = re.compile(r"(?:\+44\s?7|07)[0-9]{3}\s?[0-9]{3}\s?[0-9]{3}")
+# Step 7.3's PHONE, PHONE_PLACEHOLDER, pseudonym and redact, byte for byte (a repository test checks it): every UK
+# mobile number, with +44, (0), spaces, hyphens or brackets.
+PHONE = re.compile(
+    r"(?<![0-9+])(?:\+44[ \t-]*(?:\(0\)[ \t-]*)?7|\(07|07)[0-9]{3}\)?[ \t-]*[0-9]{3}[ \t-]*[0-9]{3}(?![0-9])"
+)
 PHONE_PLACEHOLDER = "[phone]"
 # The key for pseudonyms in this step's examples and tests. In production the key comes from the customer's secret
 # store (course 7) and never from a file, because anyone with the key can test a name against a pseudonym.
@@ -91,8 +94,10 @@ def load_people(path: Path = HERE / "people.json") -> list[Person]:
 
 
 def pseudonym(name: str, key: bytes) -> str:
-    """The pseudonym of the person called `name`, as step 7.3 makes it: "person-" and the first 12 hexadecimal
-    characters of the HMAC-SHA256 of the name under `key`, compared without its case and with its spaces normalised."""
+    """The pseudonym of the person called `name`: "person-" and the first 12 hexadecimal characters of the
+    HMAC-SHA256 of the name under `key`. The name is compared without its case and with its spaces normalised, so
+    "Aisha  Patel" and "AISHA PATEL" are one person. A name of only spaces raises ValueError: "no name to make a
+    pseudonym of"."""
     normalised = " ".join(name.split()).casefold()
     if not normalised:
         raise ValueError("no name to make a pseudonym of")
@@ -100,20 +105,23 @@ def pseudonym(name: str, key: bytes) -> str:
 
 
 def redact(text: str, people: list[str], key: bytes) -> str:
-    """`text` with every phone number replaced by "[phone]", and every mention of each of `people` (their full name,
-    or any one word of it, as a whole word, in any case) replaced by "[<their pseudonym>]", as step 7.3 redacts a
-    note."""
-    redacted = PHONE.sub(PHONE_PLACEHOLDER, text)
-    for person in people:
-        words = person.split()
-        if not words:
-            continue
-        placeholder = f"[{pseudonym(person, key)}]"
+    """`text` with every UK mobile number (as `PHONE` matches it) replaced by "[phone]", and every mention of each
+    of `people` (their full name, or any one word of it, as a whole word, in any case and with any spaces between
+    the words) replaced by "[<their pseudonym>]". Empty names in `people` are skipped.
+
+    Every full name is matched before any single word, so "Tom Smith signed" is Tom Smith even when Tom Reed comes
+    first in `people`; a word on its own that two people share ("Tom") goes to the first of them. The text is read
+    once, from left to right, phone numbers and names together, so a placeholder already written is never changed
+    again.
+    """
+    named = [(person.split(), f"[{pseudonym(person, key)}]") for person in people if person.split()]
+    patterns = [(PHONE.pattern, PHONE_PLACEHOLDER)]
+    for words, placeholder in named:
         full = r"\s+".join(re.escape(word) for word in words)
-        redacted = re.sub(rf"\b{full}\b", placeholder, redacted, flags=re.IGNORECASE)
-        for word in words:
-            redacted = re.sub(rf"\b{re.escape(word)}\b", placeholder, redacted, flags=re.IGNORECASE)
-    return redacted
+        patterns.append((rf"\b{full}\b", placeholder))
+    patterns += [(rf"\b{re.escape(word)}\b", placeholder) for words, placeholder in named for word in words]
+    either = re.compile("|".join(f"({pattern})" for pattern, _ in patterns), re.IGNORECASE)
+    return either.sub(lambda match: patterns[(match.lastindex or 1) - 1][1], text)
 
 
 def mentions(text: str, people: list[str]) -> int:
@@ -164,8 +172,9 @@ def model_input(findings: list[Finding], carrier: str, people: list[Person], key
     {"carrier": <carrier>, "lines": [...], "total": <the differences added up>}, where each line is one overcharged
     finding of that carrier, in the order of `findings`: "invoice_no", "line_no", "consignment_ref", "charge",
     "billed", "agreed", "difference" (each written as Money prints it, such as "£30.00"), "evidence" (the finding's
-    list), and "note", the line's note; the charge, every step of the evidence and the note each after `redact` with
-    the names of everyone in `people`, because a carrier's text can name a person anywhere. Nothing else: no file, row
+    list), and "note", the line's note; the invoice number, the charge, every step of the evidence and the note each
+    after `redact` with the names of everyone in `people`, because a carrier's text can name a person, or give a UK
+    mobile number, in any field it writes. Nothing else: no file, row
     or customer. A carrier with nothing overcharged raises ValueError: "<carrier> has nothing to dispute". The
     lines are all in one currency, the card's.
     """
@@ -178,7 +187,7 @@ def model_input(findings: list[Finding], carrier: str, people: list[Person], key
         "carrier": carrier,
         "lines": [
             {
-                "invoice_no": f.line.invoice_no,
+                "invoice_no": redact(f.line.invoice_no, names, key),
                 "line_no": f.line.line_no,
                 "consignment_ref": f.line.consignment_ref,
                 "charge": redact(f.line.charge, names, key),
@@ -199,17 +208,18 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
 
     - any mention of a person in the register, as `mentions` finds them: "the draft names a person in the register",
       once, and never the name itself, because this message is shown and logged;
-    - a phone number (PHONE): "the draft holds a phone number";
+    - a UK mobile number (PHONE): "the draft holds a UK mobile number";
     - for each line of `sent`, in order, no line of the text holding both "<invoice_no> line <line_no>" and its
       difference, each as whole words, so that "INV-8102 line 1" is not found in "INV-8102 line 10": "the draft
       does not give <invoice_no> line <line_no> with its difference, <difference>";
-    - the total is not in the text: "the draft does not ask for the total, <total>".
+    - the total is not in the text, as a whole word, so "£30.00" is not found in "£130.00": "the draft does not ask
+      for the total, <total>".
     """
     problems: list[str] = []
     if mentions(text, [person.name for person in people]):
         problems.append("the draft names a person in the register")
     if PHONE.search(text):
-        problems.append("the draft holds a phone number")
+        problems.append("the draft holds a UK mobile number")
     rows = text.splitlines()
     for line in sent["lines"]:
         label = f"{line['invoice_no']} line {line['line_no']}"
@@ -218,7 +228,7 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
         found_difference = re.compile(rf"(?<![\w.,]){re.escape(line['difference'])}(?![\w])")
         if not any(found_label.search(row) and found_difference.search(row) for row in rows):
             problems.append(f"the draft does not give {label} with its difference, {line['difference']}")
-    if sent["total"] not in text:
+    if not re.search(rf"(?<![\w.,]){re.escape(sent['total'])}(?!\w)", text):
         problems.append(f"the draft does not ask for the total, {sent['total']}")
     return problems
 

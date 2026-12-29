@@ -10,6 +10,7 @@ Run it with `python -m invoice_auditor.report`.
 """
 
 import json
+from collections import Counter
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from invoice_auditor.common import Currency, Load, Money
+from invoice_auditor.common import Currency, Load, Money, Quarantined
 from invoice_auditor.pricing import Finding, Status
 
 HERE = Path(__file__).parent / "data"
@@ -110,6 +111,11 @@ class FinanceReport(BaseModel):
     lines: list[ReportLine]
     # The gate's record of every load that did not pass: none of its lines is reported.
     held: list[Admission]
+    # Every row the contract set aside in the loads that passed, with its reason: never priced, and never in a
+    # section's control total, which counts the accepted lines only. Listed so that finance sees every row billed.
+    quarantined: list[Quarantined]
+    # Every warning of the loads that passed, as "<file>: <reason>", in the order of the loads.
+    warnings: list[str]
 
 
 def load_checks(path: Path = HERE / "checks.json") -> list[Check]:
@@ -195,12 +201,36 @@ def report(findings: list[Finding], loads: list[Load], admissions: list[Admissio
     - `lines` holds every reported finding, in the order of `findings`, with its lineage, "<file> row <row>,
       <contract>, card <card>", or "no card" in place of "card <card>".
 
-    A finding in a section that `control_totals` does not have raises ValueError: "<invoice_no> line <line_no> is not
-    in any load that passed the gate".
+    - `quarantined` lists every quarantined row of the loads that passed, and `warnings` their warnings, as "<file>:
+      <reason>", both in the order of `loads`.
+
+    Before anything is added up, every line is checked to be there exactly once, by its identity, its file and row,
+    because a control total catches amounts and not lines: a line left out and another of the same amount counted
+    twice would tie. Each raises ValueError, in this order: a finding whose file is in no load, "<file> row <row> is
+    in no load"; a reported finding that is not an accepted line of its load, "<file> row <row> is not an accepted
+    line"; one identity with two findings or more, "<file> row <row> has more than one finding"; an accepted line of
+    a load that passed with no finding, "<file> row <row> has no finding". The first of each, in the order of the
+    findings, then of the loads.
     """
     passed = passed_files(loads, admissions)
     controls = control_totals(loads, admissions)
+    files = {load.file for load in loads}
+    for finding in findings:
+        if finding.line.file not in files:
+            raise ValueError(f"{finding.line.file} row {finding.line.row} is in no load")
     reported = [finding for finding in findings if finding.line.file in passed]
+    accepted = [(load.file, line.row) for load in loads if load.file in passed for line in load.lines]
+    found = Counter((finding.line.file, finding.line.row) for finding in reported)
+    identities = set(accepted)
+    for finding in reported:
+        if (finding.line.file, finding.line.row) not in identities:
+            raise ValueError(f"{finding.line.file} row {finding.line.row} is not an accepted line")
+    for (file, row), count in found.items():
+        if count > 1:
+            raise ValueError(f"{file} row {row} has more than one finding")
+    for file, row in accepted:
+        if (file, row) not in found:
+            raise ValueError(f"{file} row {row} has no finding")
     lines: list[ReportLine] = []
     by_key: dict[Key, list[Finding]] = {key: [] for key in controls}
     for finding in reported:
@@ -252,7 +282,15 @@ def report(findings: list[Finding], loads: list[Load], admissions: list[Admissio
         )
     gate = {admission.file: admission for admission in admissions}
     held = [gate[load.file] for load in loads if not gate[load.file].passed]
-    return FinanceReport(sections=sections, lines=lines, held=held)
+    return FinanceReport(
+        sections=sections,
+        lines=lines,
+        held=held,
+        quarantined=[row for load in loads if load.file in passed for row in load.quarantined],
+        warnings=[
+            f"{load.file}: {reason}" for load in loads if load.file in passed for reason in gate[load.file].reasons
+        ],
+    )
 
 
 def november_loads() -> list[Load]:
@@ -278,6 +316,10 @@ if __name__ == "__main__":
     for admission in admissions:
         print(f"{admission.file}: {'passed' if admission.passed else 'held'} {admission.reasons or ''}")
     result = report(november(datetime.fromisoformat("2026-11-24T09:00:00+00:00")), loads, admissions)
+    for row in result.quarantined:
+        print(f"Quarantined, never priced: {row.file} row {row.row}, {row.column} {row.value!r}: {row.rule}")
+    for warning in result.warnings:
+        print(f"Warning: {warning}")
     for section in result.sections:
         print(
             f"{section.carrier}, {section.month}, {section.currency}: control {section.control}, "

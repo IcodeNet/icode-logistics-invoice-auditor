@@ -249,3 +249,25 @@ def test_a_line_billed_in_another_currency_than_its_card_is_refused_not_priced()
     [finding] = audit(Joined(matched=[match("delivery", 64000, currency="EUR")], unmatched=[]), CARDS, [], LATER, [])
     assert (finding.status, finding.agreed, finding.difference, finding.card) == ("refused", None, None, "AH-2026-11")
     assert finding.evidence == ["billed in EUR, which Acme Haulage's contract does not allow"]
+
+
+def test_a_delivery_billed_twice_over_is_refused_in_the_audit_not_raised():
+    [finding] = audit(Joined(matched=[match("delivery", 100, quantity=2)], unmatched=[]), CARDS, [], LATER, [])
+    assert finding.status == "refused"
+    assert finding.evidence == ["INV-1 line 1: a delivery has a quantity of 1"]
+
+
+def test_a_fuel_surcharge_before_the_first_fuel_day_is_refused_and_the_rest_is_audited():
+    early = match("fuel surcharge", 3000, delivered=date(2026, 11, 1))
+    joined = Joined(matched=[early, match("tail lift", 4500)], unmatched=[])
+    first, second = audit(joined, CARDS, [], LATER, [])
+    assert first.status == "refused"
+    assert first.evidence == ["no fuel surcharge on Acme Haulage's card AH-2026-11 for 2026-11-01"]
+    assert second.status == "agreed"
+
+
+def test_an_unmatched_line_in_another_currency_than_its_card_is_refused():
+    euro = match("delivery", 64000, currency="EUR").line
+    [finding] = audit(Joined(matched=[], unmatched=[euro]), CARDS, [], LATER, [])
+    assert finding.status == "refused" and finding.card == "AH-2026-11"
+    assert finding.evidence == ["billed in EUR, which Acme Haulage's contract does not allow"]

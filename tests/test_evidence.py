@@ -31,6 +31,7 @@ def record(case, expected, found, out_of_contract=False):
 def test_the_golden_set_holds_hidden_overcharges_and_right_lines():
     statuses = [case.expected_status for case in CASES]
     assert statuses.count("overcharged") == 7 and statuses.count("agreed") == 6
+    assert statuses.count("refused") == 1 and statuses.count("undercharged") == 1
     assert all(case.why for case in CASES)
 
 
@@ -107,7 +108,7 @@ def test_unexplained_pence_over_and_under_do_not_cancel():
             unexplained=Money(minor=minor, currency="GBP"),
         )
 
-    two = FinanceReport(sections=[section(4500), section(-4500)], lines=[], held=[])
+    two = FinanceReport(sections=[section(4500), section(-4500)], lines=[], held=[], quarantined=[], warnings=[])
     assert measure([], two, None, PEOPLE)["unexplained_pence"] == 9000
 
 
@@ -124,7 +125,7 @@ def test_november_meets_every_criterion_and_is_ready_to_hand_over():
     note = handover_note(CRITERIA, measured, records)
     assert note == [
         "Ready to hand over",
-        "Measured on 13 golden lines, 7 with a hidden overcharge, on November 2026's report, and on every request"
+        "Measured on 15 golden lines, 7 with a hidden overcharge, on November 2026's report, and on every request"
         " sent to a model.",
         "Not shown here: how the auditor runs on acme-logistics' own computers (course 7), and lines unlike any in"
         " the golden set.",
@@ -160,3 +161,78 @@ def test_what_a_model_reads_is_scanned_decoded_not_as_escaped_json():
     request = httpx2.Request("POST", "https://model.example/v1/messages", json=body)
     sent = request_texts([request])
     assert measure([], None, sent, PEOPLE)["personal_data_to_model"] == 1
+
+
+def test_a_wrong_golden_case_that_no_number_counts_still_fails_the_gate():
+    # A fee agreed a penny high turns G06's tail lift into an undercharge: no share or gate counts it.
+    haulage = CARDS["Acme Haulage"]
+    dearer = {**CARDS, "Acme Haulage": haulage.model_copy(update={"fees": {**haulage.fees, "tail lift": "45.01"}})}
+    records = run_golden(CASES, dearer, HISTORY)
+    measured = measure(records, None, [], PEOPLE)
+    note = handover_note(CRITERIA, {**measured, "unexplained_pence": Decimal(0)}, records)
+    assert note[0] == "Not ready to hand over"
+    assert "G06: expected agreed by 0 pence, found undercharged by -1 pence" in note
+
+
+def test_a_refused_golden_case_judged_unmatched_fails_the_gate():
+    records = [record("G14", ("refused", None), ("unmatched", None))]
+    measured = {
+        name: Decimal(1) if name in ("overcharges_found", "found_to_the_penny") else Decimal(0)
+        for name in (
+            "overcharges_found",
+            "found_to_the_penny",
+            "false_disputes",
+            "out_of_contract_approved",
+            "unexplained_pence",
+            "personal_data_to_model",
+        )
+    }
+    note = handover_note(CRITERIA, measured, records)
+    assert note[0] == "Not ready to hand over"
+    assert "G14: expected refused by no pence, found unmatched by no pence" in note
+
+
+@pytest.mark.parametrize(
+    "number", ["0161 496 0000", "07700-900218", "+44 (0)7700 900218", "(07700) 900218", "07700900218"]
+)
+def test_a_long_number_is_counted_whatever_its_format_without_step_7_3s_pattern(number):
+    assert measure([], None, [f"call {number}"], PEOPLE)["personal_data_to_model"] == 1
+
+
+def test_amounts_dates_and_references_are_not_long_numbers():
+    sent = ["£1,450.00 on 2026-11-09 for ACM-200103, 10492.75 pence, INV-8102 line 1"]
+    assert measure([], None, sent, PEOPLE)["personal_data_to_model"] == 0
+
+
+def test_the_system_prompt_is_read_too():
+    import json
+
+    import httpx2
+
+    from invoice_auditor.evidence import request_texts
+
+    body = {"system": "Ring 07700 900218 with questions.", "messages": [{"role": "user", "content": "hello"}]}
+    request = httpx2.Request("POST", "https://model.example/v1/messages", json=body)
+    assert measure([], None, request_texts([request]), PEOPLE)["personal_data_to_model"] == 1
+    assert json.loads(request.content)["system"]
+
+
+def test_the_pack_drafts_a_dispute_for_every_carrier_with_an_overcharge():
+    from invoice_auditor.evidence import DISPUTE_REPLIES
+
+    assert set(DISPUTE_REPLIES) == {"Acme Haulage", "Acme Northern Freight", "Acme Euro Transport"}
+
+
+def test_the_pack_sends_a_dispute_for_every_carrier_with_an_overcharge_to_the_scan(monkeypatch):
+    from invoice_auditor import evidence as main
+
+    asked = []
+    real = main.dispute_client
+
+    def recording(*names):
+        asked.extend(names)
+        return real(*names)
+
+    monkeypatch.setattr(main, "dispute_client", recording)
+    main.evidence()
+    assert sorted(asked) == ["dispute", "dispute_euro", "dispute_northern"]

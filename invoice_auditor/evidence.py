@@ -12,6 +12,7 @@ Run it with `python -m invoice_auditor.evidence`.
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -22,7 +23,7 @@ from pydantic import BaseModel, ConfigDict
 
 from invoice_auditor.brief import Criteria, load_criteria, sign_off
 from invoice_auditor.common import Currency, Event, Line, Money
-from invoice_auditor.dispute import EXAMPLE_KEY, PHONE, Person, draft_dispute, load_people, mentions, model_input
+from invoice_auditor.dispute import EXAMPLE_KEY, Person, draft_dispute, load_people, mentions, model_input
 from invoice_auditor.dispute import recorded_client as dispute_client
 from invoice_auditor.extract import ask_for_invoice
 from invoice_auditor.extract import recorded_client as extract_client
@@ -31,6 +32,12 @@ from invoice_auditor.pricing import Paid, RateCard, Status, audit, load_cards, l
 from invoice_auditor.report import FinanceReport, admit, load_checks, november_loads, report
 
 HERE = Path(__file__).parent / "data"
+# The recorded reply that drafts each carrier's dispute, in dispute_replies.json.
+DISPUTE_REPLIES = {
+    "Acme Haulage": "dispute",
+    "Acme Northern Freight": "dispute_northern",
+    "Acme Euro Transport": "dispute_euro",
+}
 # Every golden case is judged after its month is complete, so no line waits for evidence.
 JUDGED_AT = datetime.fromisoformat("2026-12-31T00:00:00+00:00")
 
@@ -57,7 +64,8 @@ class Case(BaseModel):
     # True for a fee that is not on the carrier's card.
     out_of_contract: bool
     expected_status: Status
-    expected_difference_minor: int
+    # None for a line with no agreed price, such as a refused one.
+    expected_difference_minor: int | None
     why: str
 
 
@@ -68,7 +76,7 @@ class Record:
     case: str
     out_of_contract: bool
     expected_status: Status
-    expected_difference_minor: int
+    expected_difference_minor: int | None
     found_status: Status
     # None when the auditor gave no difference.
     found_difference_minor: int | None
@@ -151,7 +159,8 @@ def run_golden(cases: list[Case], cards: dict[str, RateCard], history: list[Paid
 
 
 def strings_in(value: object) -> list[str]:
-    """Every string inside a JSON value, and inside any string that is itself JSON, decoded."""
+    """Every string inside a JSON value, and inside any string that is itself JSON, decoded. It reads the
+    values of JSON objects, never their keys: nothing the auditor sends puts a name or a number in a key."""
     if isinstance(value, str):
         try:
             inner = json.loads(value)
@@ -178,6 +187,12 @@ def request_texts(requests: list[httpx2.Request]) -> list[str]:
     return texts
 
 
+# Ten digits or more, with at most two spaces, tabs, hyphens or brackets between digits, and an optional + before them:
+# every UK phone number, mobile or landline, has ten or eleven digits, however it is written. This check does not use
+# step 7.3's PHONE, so it can see a number that PHONE, and so `redact`, misses.
+LONG_NUMBER = re.compile(r"\+?\(?[0-9](?:[ \t\-()]{0,2}[0-9]){9,}")
+
+
 def share(part: int, whole: int) -> Decimal | None:
     """part / whole as an exact Decimal, or None when there is nothing to divide by."""
     return None if whole == 0 else Decimal(part) / Decimal(whole)
@@ -198,7 +213,9 @@ def measure(
     - unexplained_pence: from `report`, the sections' unexplained pence added up as distances from zero, so that one
       section over and another under do not cancel; None without a report.
     - personal_data_to_model: from `sent`, the texts of every request to a model, the mentions of anyone in the
-      register (`mentions`) and the phone numbers (PHONE) found, added up over the texts; None without them.
+      register (`mentions`) and every run of ten digits or more (LONG_NUMBER, which does not depend on `redact`),
+      added up over the texts; None without them. Its limit: a person who is not in the register cannot be found by
+      name, so the register must hold everyone the carriers' notes can name.
     """
     expected_over = [r for r in records if r.expected_status == "overcharged"]
     found = [r for r in expected_over if r.found_status == "overcharged"]
@@ -211,7 +228,7 @@ def measure(
     if sent is not None:
         personal = 0
         for text in sent:
-            personal += mentions(text, [person.name for person in people]) + len(PHONE.findall(text))
+            personal += mentions(text, [person.name for person in people]) + len(LONG_NUMBER.findall(text))
     return {
         "overcharges_found": share(len(found), len(expected_over)),
         "found_to_the_penny": share(len(exact), len(found)),
@@ -225,30 +242,37 @@ def measure(
 def handover_note(criteria: Criteria, measured: dict[str, Decimal | None], records: list[Record]) -> list[str]:
     """The note acme-logistics reads before it takes the auditor over, line by line:
 
-    1. Every line of step 8.1's `sign_off`.
+    1. Every line of step 8.1's `sign_off`, except that any golden record whose found status or difference is not the
+       expected one makes the first line "Not ready to hand over", whatever the six numbers say: a case the auditor
+       judges wrong is never ready, even one that no number counts, such as an undercharge or a refused line.
     2. "Measured on <n> golden lines, <k> with a hidden overcharge, on November 2026's report, and on every request
        sent to a model."
     3. For each record whose found status or difference is not the expected one, in order: "<case>: expected
-       <expected status> by <expected> pence, found <found status> by <found> pence", with "no" for no difference.
+       <expected status> by <expected> pence, found <found status> by <found> pence", with "no" for no difference,
+       on either side.
     4. "Not shown here: how the auditor runs on acme-logistics' own computers (course 7), and lines unlike any in the
        golden set."
     """
     lines = sign_off(criteria, measured)
+    wrong = [
+        r
+        for r in records
+        if (r.found_status, r.found_difference_minor) != (r.expected_status, r.expected_difference_minor)
+    ]
+    if wrong and lines[0] == "Ready to hand over":
+        lines = ["Not ready to hand over"]
     overcharged = sum(record.expected_status == "overcharged" for record in records)
     lines.append(
         f"Measured on {len(records)} golden lines, {overcharged} with a hidden overcharge, on November 2026's report,"
         " and on every request sent to a model."
     )
-    for record in records:
-        if (record.found_status, record.found_difference_minor) != (
-            record.expected_status,
-            record.expected_difference_minor,
-        ):
-            found = "no" if record.found_difference_minor is None else str(record.found_difference_minor)
-            lines.append(
-                f"{record.case}: expected {record.expected_status} by {record.expected_difference_minor} pence,"
-                f" found {record.found_status} by {found} pence"
-            )
+    for record in wrong:
+        found = "no" if record.found_difference_minor is None else str(record.found_difference_minor)
+        expected = "no" if record.expected_difference_minor is None else str(record.expected_difference_minor)
+        lines.append(
+            f"{record.case}: expected {record.expected_status} by {expected} pence,"
+            f" found {record.found_status} by {found} pence"
+        )
     lines.append(
         "Not shown here: how the auditor runs on acme-logistics' own computers (course 7), and lines unlike any in the"
         " golden set."
@@ -258,7 +282,8 @@ def handover_note(criteria: Criteria, measured: dict[str, Decimal | None], recor
 
 def evidence() -> tuple[list[Record], dict[str, Decimal | None]]:
     """The whole evidence pack for November: the golden set, the report on 24 November, and every request that
-    steps 8.3 and 8.7 send to a model, played by their recorded replies."""
+    steps 8.3 and 8.7 send to a model, played by their recorded replies: the text invoice's reading, and a dispute
+    for every carrier with an overcharge."""
     people = load_people()
     records = run_golden(load_cases(), load_cards(), load_history())
     findings = november(datetime.fromisoformat("2026-11-24T09:00:00+00:00"))
@@ -266,9 +291,12 @@ def evidence() -> tuple[list[Record], dict[str, Decimal | None]]:
     monthly = report(findings, loads, [admit(load, checks) for load in loads])
     reader, read_requests = extract_client("extracted")
     ask_for_invoice(reader, (HERE / "ET-5512.txt").read_text(encoding="utf-8"))
-    drafter, draft_requests = dispute_client("dispute")
-    draft_dispute(drafter, model_input(findings, "Acme Haulage", people, EXAMPLE_KEY), people)
-    return records, measure(records, monthly, request_texts(read_requests + draft_requests), people)
+    requests = list(read_requests)
+    for carrier in sorted({f.line.carrier for f in findings if f.status == "overcharged"}):
+        drafter, draft_requests = dispute_client(DISPUTE_REPLIES[carrier])
+        draft_dispute(drafter, model_input(findings, carrier, people, EXAMPLE_KEY), people)
+        requests += draft_requests
+    return records, measure(records, monthly, request_texts(requests), people)
 
 
 def main() -> int:

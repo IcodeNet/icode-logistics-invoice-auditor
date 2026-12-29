@@ -30,9 +30,10 @@ METRICS: dict[str, tuple[Kind, Comparison]] = {
     "false_disputes": ("share", "at most"),
     # Lines with a fee that is not on the rate card that the auditor approves.
     "out_of_contract_approved": ("gate", "at most"),
-    # Pence of the billed total that no line of the report explains.
+    # Pence of the accepted lines' billed total that no line of the report explains; quarantined rows are listed
+    # beside the report, never priced.
     "unexplained_pence": ("gate", "at most"),
-    # Names and phone numbers of drivers or recipients in anything sent to a model.
+    # Mentions of people in the register, and numbers of ten digits or more, in anything sent to a model.
     "personal_data_to_model": ("gate", "at most"),
 }
 

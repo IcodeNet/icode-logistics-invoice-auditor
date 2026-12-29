@@ -251,6 +251,44 @@
       "expected_status": "agreed",
       "expected_difference_minor": 0,
       "why": "Waited 120 minutes; 60 beyond the free 60, at €45.00 an hour, is €45.00."
+    },
+    {
+      "case": "G14",
+      "carrier": "Acme Haulage",
+      "charge": "delivery",
+      "quantity": 1,
+      "billed": "455.00",
+      "currency": "EUR",
+      "delivered_on": "2026-11-10",
+      "weight": "900",
+      "unit": "kg",
+      "length_cm": 100,
+      "width_cm": 100,
+      "height_cm": 100,
+      "waits_minutes": [],
+      "out_of_contract": false,
+      "expected_status": "refused",
+      "expected_difference_minor": null,
+      "why": "Billed in euros on a card in pounds: refused, never converted."
+    },
+    {
+      "case": "G15",
+      "carrier": "Acme Haulage",
+      "charge": "tail lift",
+      "quantity": 1,
+      "billed": "40.00",
+      "currency": "GBP",
+      "delivered_on": "2026-11-10",
+      "weight": "500",
+      "unit": "kg",
+      "length_cm": 100,
+      "width_cm": 100,
+      "height_cm": 100,
+      "waits_minutes": [],
+      "out_of_contract": false,
+      "expected_status": "undercharged",
+      "expected_difference_minor": -500,
+      "why": "A tail lift is on the card at £45.00, and £40.00 was billed: 500 pence under."
     }
   ]
 }

@@ -218,3 +218,28 @@ def test_an_amount_elsewhere_in_the_text_is_not_the_printed_total():
 
 def test_the_faithful_reply_still_grounds_on_the_noted_text():
     assert grounding_problems(invoice("extracted"), NOTED) == []
+
+
+def test_a_header_value_is_never_read_from_below_the_table():
+    # The header loses its date; a note at the foot gives one. The header has none, so the reply's date is not it.
+    text = TEXT.replace("Invoice date: 2026-11-20", "") + "Invoice date: 2026-11-20 (of the credit note)\n"
+    assert grounding_problems(invoice("extracted"), text) == ["the invoice date 2026-11-20 is not on the invoice"]
+
+
+def test_a_reply_line_that_is_only_part_of_a_longer_row_is_not_that_row():
+    text = TEXT.replace(
+        "ACM-200302    Pallet exchange      4          48,00",
+        "ACM-200302    Pallet exchange      4          48,00   x2",
+    )
+    assert grounding_problems(invoice("extracted"), text) == [
+        "line 5: ACM-200302 Pallet exchange, 4 for 48.00, is not a row of the invoice"
+    ]
+
+
+def test_a_line_number_is_the_lines_place_in_the_table():
+    lines = invoice("extracted").lines
+    swapped = [lines[1].model_copy(update={"line_no": 1}), lines[0].model_copy(update={"line_no": 2}), *lines[2:]]
+    assert grounding_problems(changed(swapped), TEXT) == [
+        "line 1: ACM-200301 Fuel surcharge is row 2 of the invoice",
+        "line 2: ACM-200301 Transport is row 1 of the invoice",
+    ]

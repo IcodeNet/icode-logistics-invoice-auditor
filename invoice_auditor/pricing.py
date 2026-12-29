@@ -251,6 +251,19 @@ def agreed_price(
     ]
 
 
+def refused(line: Line, card: RateCard | None, reason: str) -> Finding:
+    """A line refused before it is priced, with the reason as its one line of evidence."""
+    return Finding(
+        line=line,
+        status="refused",
+        billed=line.amount,
+        agreed=None,
+        difference=None,
+        card=card.version if card else None,
+        evidence=[reason],
+    )
+
+
 def audit(
     joined: Joined, cards: dict[str, RateCard], events: list[Event], watermark: datetime, history: list[Paid]
 ) -> list[Finding]:
@@ -263,11 +276,14 @@ def audit(
       gets one more line of evidence: "<carrier> billed <charge> on <invoice_no> before, and it was paid: paying it
       before does not make it agreed", one per invoice in the order of `history`. What was paid before never changes
       what is agreed.
-    - A matched line billed in another currency than its card's is "refused" before it is priced, as step 7.2
-      refuses one: no agreed price, the card's version, and one line of evidence, "billed in <currency>, which
-      <carrier>'s contract does not allow". Nothing is converted to make it fit.
-    - An unmatched line is "unmatched", with no card, no agreed price and one line of evidence: "no shipment matches
-      <consignment_ref>".
+    - A line, matched or not, billed in another currency than its carrier's card is `refused` before it is priced or
+      matched, as step 7.2 refuses one: "billed in <currency>, which <carrier>'s contract does not allow". Nothing is
+      converted to make it fit.
+    - A matched line that `agreed_price` cannot price (a delivery or fuel surcharge with a quantity other than 1, a
+      delivery before the card's first fuel surcharge, a weight no tier prices) is `refused` with the error's own
+      message, so one odd row never stops the month's audit.
+    - Any other unmatched line is "unmatched", with no card, no agreed price and one line of evidence: "no shipment
+      matches <consignment_ref>".
     """
     findings: list[Finding] = []
     for match in joined.matched:
@@ -276,19 +292,14 @@ def audit(
         if card is None:
             raise ValueError(f"{line.carrier} has no rate card")
         if line.amount.currency != card.currency:
-            findings.append(
-                Finding(
-                    line=line,
-                    status="refused",
-                    billed=line.amount,
-                    agreed=None,
-                    difference=None,
-                    card=card.version,
-                    evidence=[f"billed in {line.amount.currency}, which {line.carrier}'s contract does not allow"],
-                )
-            )
+            reason = f"billed in {line.amount.currency}, which {line.carrier}'s contract does not allow"
+            findings.append(refused(line, card, reason))
             continue
-        agreed, evidence = agreed_price(match, card, events, watermark)
+        try:
+            agreed, evidence = agreed_price(match, card, events, watermark)
+        except ValueError as problem:
+            findings.append(refused(line, card, str(problem)))
+            continue
         if line.charge not in ("delivery", "fuel surcharge", "detention") and line.charge not in card.fees:
             evidence += [
                 f"{line.carrier} billed {line.charge} on {paid.invoice_no} before, and it was paid: paying it before"
@@ -315,6 +326,11 @@ def audit(
             )
         )
     for line in joined.unmatched:
+        card = cards.get(line.carrier)
+        if card is not None and line.amount.currency != card.currency:
+            reason = f"billed in {line.amount.currency}, which {line.carrier}'s contract does not allow"
+            findings.append(refused(line, card, reason))
+            continue
         findings.append(
             Finding(
                 line=line,
