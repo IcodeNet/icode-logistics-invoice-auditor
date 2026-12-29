@@ -87,6 +87,7 @@ def test_every_line_is_in_exactly_one_group():
             "undercharged",
             "unmatched",
             "waiting for evidence",
+            "refused",
         ]
         assert sum(g.billed.minor for g in section.groups) == section.control.minor
     haulage = {g.status: (g.lines, str(g.billed), str(g.difference)) for g in result.sections[1].groups}
@@ -155,3 +156,23 @@ def test_two_gate_records_for_one_file_are_refused():
     with pytest.raises(ValueError) as refused:
         control_totals(LOADS, [*passed(), passed()[0]])
     assert str(refused.value) == "acme-northern-2026-11-a.csv has more than one record from the gate"
+
+
+def test_a_refused_line_is_in_the_refused_group_and_still_ties_out():
+    from invoice_auditor.pricing import Finding
+
+    euro = next(f for f in FINDINGS if f.line.carrier == "Acme Euro Transport")
+    refused = Finding(
+        line=euro.line,
+        status="refused",
+        billed=euro.billed,
+        agreed=None,
+        difference=None,
+        card=euro.card,
+        evidence=["billed in EUR, which the contract does not allow"],
+    )
+    findings = [refused if f is euro else f for f in FINDINGS]
+    section = next(s for s in report(findings, LOADS, passed()).sections if s.carrier == "Acme Euro Transport")
+    group = section.groups[-1]
+    assert (group.status, group.lines, group.billed, group.agreed.minor) == ("refused", 1, euro.billed, 0)
+    assert section.unexplained.minor == 0

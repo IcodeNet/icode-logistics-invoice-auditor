@@ -243,3 +243,9 @@ def test_the_events_are_each_counted_once_however_often_they_were_sent():
 def test_events_are_matched_by_their_normalised_reference_before_and_after_the_month_closes(written, now):
     agreed, _ = agreed_price(match("detention", 12000, quantity=2), HAULAGE, wait(150, ref=written), now)
     assert agreed == Money(minor=9000, currency="GBP")
+
+
+def test_a_line_billed_in_another_currency_than_its_card_is_refused_not_priced():
+    [finding] = audit(Joined(matched=[match("delivery", 64000, currency="EUR")], unmatched=[]), CARDS, [], LATER, [])
+    assert (finding.status, finding.agreed, finding.difference, finding.card) == ("refused", None, None, "AH-2026-11")
+    assert finding.evidence == ["billed in EUR, which Acme Haulage's contract does not allow"]

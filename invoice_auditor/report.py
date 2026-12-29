@@ -22,7 +22,7 @@ from invoice_auditor.pricing import Finding, Status
 
 HERE = Path(__file__).parent / "data"
 # The report's groups, in the order step 7.2 gives them.
-STATUSES: tuple[Status, ...] = ("agreed", "overcharged", "undercharged", "unmatched", "waiting for evidence")
+STATUSES: tuple[Status, ...] = ("agreed", "overcharged", "undercharged", "unmatched", "waiting for evidence", "refused")
 Key = tuple[str, str, Currency]
 
 
@@ -62,7 +62,7 @@ class Group(BaseModel):
     status: Status
     lines: int
     billed: Money
-    # Added over the lines that have an agreed price; a line waiting for evidence or unmatched adds nothing.
+    # Added over the lines that have an agreed price; a line waiting for evidence, unmatched or refused adds nothing.
     agreed: Money
     difference: Money
 
@@ -75,7 +75,7 @@ class Section(BaseModel):
     carrier: str
     month: str
     currency: Currency
-    # Every status of STATUSES, in that order, with no lines where none has it.
+    # Every status of STATUSES, step 7.2's six groups, in that order, with no lines where none has it.
     groups: list[Group]
     # The control total: what the lines that passed the gate bill, read from the loads, not from the findings.
     control: Money

@@ -129,12 +129,42 @@ def printed_total(text: str) -> Decimal | None:
     return None
 
 
+def header_value(text: str, label: str) -> str | None:
+    """The word after `label` on the invoice's header, the rows before its first consignment row, or None: so a date
+    or a code that appears further down, on a line or a note, is never read as the header's."""
+    for row in text.splitlines():
+        if row.lstrip().startswith("ACM-"):
+            return None
+        words = row.split()
+        size = len(label.split())
+        for place in range(len(words) - size):
+            if " ".join(words[place : place + size]) == label:
+                return words[place + size]
+    return None
+
+
+def printed_currency(text: str) -> str | None:
+    """The currency the invoice's column headings name, "EUR" in "Amount (EUR)", read from the headings' row (the one
+    that starts with "Consignment") only, or None."""
+    for row in text.splitlines():
+        if row.split()[:1] == ["Consignment"]:
+            found = re.search(r"Amount \(([A-Z]{3})\)", row)
+            return found.group(1) if found else None
+    return None
+
+
 def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
     """What the model returned that the invoice's text does not show, one line per problem, in this order:
 
-    - the invoice number is not in the text: "the invoice number <invoice_no> is not on the invoice"
-    - the invoice date is not in the text: "the invoice date <invoice_date> is not on the invoice"
-    - the currency is not in the text in brackets, as "(EUR)": "the currency <currency> is not the invoice's"
+    - the invoice number is not the one on the header (`header_value` after "Invoice"): "the invoice number
+      <invoice_no> is not on the invoice"
+    - the invoice date is not the one on the header (`header_value` after "Invoice date:"): "the invoice date
+      <invoice_date> is not on the invoice"
+    - the currency is not the one the column headings name (`printed_currency`): "the currency <currency> is not the
+      invoice's"
+
+    Each is compared with the value read from its own place on the invoice, never searched for anywhere in the
+    text, where a delivery date or a code in a note could match it.
     - for each line whose amount is an amount (AMOUNT), in order: no row of the text is exactly that line, its
       consignment reference, its service, its quantity and its amount as the text writes it (`as_in_text`), in that
       order with only spaces between them: "line <line_no>: <consignment_ref> <service>, <quantity> for <amount>, is
@@ -149,11 +179,11 @@ def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
     """
     problems: list[str] = []
     rows = text.splitlines()
-    if invoice.invoice_no not in text:
+    if invoice.invoice_no != header_value(text, "Invoice"):
         problems.append(f"the invoice number {invoice.invoice_no} is not on the invoice")
-    if invoice.invoice_date not in text:
+    if invoice.invoice_date != header_value(text, "Invoice date:"):
         problems.append(f"the invoice date {invoice.invoice_date} is not on the invoice")
-    if f"({invoice.currency})" not in text:
+    if invoice.currency != printed_currency(text):
         problems.append(f"the currency {invoice.currency} is not the invoice's")
     for line in invoice.lines:
         if not AMOUNT.fullmatch(line.amount):

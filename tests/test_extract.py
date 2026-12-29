@@ -189,3 +189,32 @@ def test_amounts_that_are_not_amounts_are_left_to_the_contract():
 def test_nothing_from_an_invoice_for_a_person_is_loaded(name):
     result, _ = run(name)
     assert isinstance(result, ForAPerson) and result.reasons
+
+
+# A text whose foot mentions another date, another currency, another invoice and another amount: none of them is
+# the header's or the Total row's.
+NOTED = TEXT + "Delivery note: ET-5521 delivered 2026-11-19; credit (GBP) 2.124,40 offered on an earlier invoice.\n"
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ({"invoice_date": "2026-11-19"}, "the invoice date 2026-11-19 is not on the invoice"),
+        ({"currency": "GBP"}, "the currency GBP is not the invoice's"),
+        ({"invoice_no": "ET-5521"}, "the invoice number ET-5521 is not on the invoice"),
+    ],
+)
+def test_a_value_found_elsewhere_in_the_text_is_not_the_headers(fields, problem):
+    assert grounding_problems(changed(**fields), NOTED) == [problem]
+
+
+def test_an_amount_elsewhere_in_the_text_is_not_the_printed_total():
+    problems = grounding_problems(changed(invoice("extracted").lines[:4], total="2124.40"), NOTED)
+    assert problems == [
+        "the reply's total 2124.40 is not the invoice's total 2172.40",
+        "the lines add up to 2124.40, and the invoice's total is 2172.40",
+    ]
+
+
+def test_the_faithful_reply_still_grounds_on_the_noted_text():
+    assert grounding_problems(invoice("extracted"), NOTED) == []

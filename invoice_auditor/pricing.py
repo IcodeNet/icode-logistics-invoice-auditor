@@ -22,7 +22,7 @@ from invoice_auditor.common import Currency, Event, Line, Money, Rounding, bound
 from invoice_auditor.matching import Joined, Match, Shipment, join_lines, latest_shipments, load_updates, november_lines
 
 HERE = Path(__file__).parent / "data"
-Status = Literal["agreed", "overcharged", "undercharged", "waiting for evidence", "unmatched"]
+Status = Literal["agreed", "overcharged", "undercharged", "waiting for evidence", "unmatched", "refused"]
 
 
 class Tier(BaseModel):
@@ -263,6 +263,9 @@ def audit(
       gets one more line of evidence: "<carrier> billed <charge> on <invoice_no> before, and it was paid: paying it
       before does not make it agreed", one per invoice in the order of `history`. What was paid before never changes
       what is agreed.
+    - A matched line billed in another currency than its card's is "refused" before it is priced, as step 7.2
+      refuses one: no agreed price, the card's version, and one line of evidence, "billed in <currency>, which
+      <carrier>'s contract does not allow". Nothing is converted to make it fit.
     - An unmatched line is "unmatched", with no card, no agreed price and one line of evidence: "no shipment matches
       <consignment_ref>".
     """
@@ -272,6 +275,19 @@ def audit(
         card = cards.get(line.carrier)
         if card is None:
             raise ValueError(f"{line.carrier} has no rate card")
+        if line.amount.currency != card.currency:
+            findings.append(
+                Finding(
+                    line=line,
+                    status="refused",
+                    billed=line.amount,
+                    agreed=None,
+                    difference=None,
+                    card=card.version,
+                    evidence=[f"billed in {line.amount.currency}, which {line.carrier}'s contract does not allow"],
+                )
+            )
+            continue
         agreed, evidence = agreed_price(match, card, events, watermark)
         if line.charge not in ("delivery", "fuel surcharge", "detention") and line.charge not in card.fees:
             evidence += [
