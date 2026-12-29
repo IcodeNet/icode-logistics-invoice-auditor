@@ -100,7 +100,7 @@ Carriers' notes can name drivers and recipients. Agree with your data protection
 
 The code is the course's solution for each step, with these changes, tested in [`tests/test_changes.py`](tests/test_changes.py):
 
-- **One package.** The course gives each step its earlier steps' code as files beside it; here each module is in `invoice_auditor` once, imported as `invoice_auditor.<module>`, and its data is in `invoice_auditor/data`, so the auditor runs from any folder.
+- **One package.** The course gives each step its earlier steps' code as files beside it; here each module is in `invoice_auditor` once, imported as `invoice_auditor.<module>`, and its data is in `invoice_auditor/data`, found from the module's own path rather than the current folder. The project is not built or installed as a package (`package = false` in `pyproject.toml`), so the commands above run from the repository's root, where `uv run` finds `invoice_auditor`.
 - **The pseudonym key from the environment.** `key_from_environment` reads `AUDITOR_PSEUDONYM_KEY` and refuses a key that is missing or shorter than 32 bytes, so a deployment never makes pseudonyms with the example key. The dispute demo uses it when it is set.
 - **The evidence pack is a gate.** `python -m invoice_auditor.evidence` exits with 1 when the handover note is not "Ready to hand over", so CI fails a change that misses any criterion.
 

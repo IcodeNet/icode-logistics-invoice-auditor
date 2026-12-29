@@ -132,7 +132,13 @@ def contract_for(contract: Contract, header: list[str], landed_at: datetime) -> 
     read under another version: "<source>: the header does not match version <version>", then "; missing <columns>"
     when the version's columns are not all there, and "; new <columns>" when the header has others, each list in its
     own order and joined with ", ".
+
+    Before any of that, a header that names a column more than once raises ValueError, because a reader keeps only
+    one of the two: "<source>: the header repeats <columns>", each repeated column once, in the order of the header.
     """
+    repeated = [column for place, column in enumerate(header) if column in header[:place]]
+    if repeated:
+        raise ValueError(f"{contract.source}: the header repeats {', '.join(dict.fromkeys(repeated))}")
     in_force = [version for version in contract.versions if version.agreed_from <= landed_at]
     if not in_force:
         raise ValueError(f"{contract.source}: no version is agreed at {landed_at.isoformat()}")
@@ -152,9 +158,11 @@ def contract_for(contract: Contract, header: list[str], landed_at: datetime) -> 
 def row_problem(row: Row, accepted: dict[tuple[str, str], int]) -> tuple[str, str] | None:
     """The first rule `row` breaks, as (column, rule), or None when it breaks none, as step 1.3 checks a row.
 
-    `row` is in the auditor's field names. `accepted` maps the key of each row already accepted, (`invoice_no`, the
+    `row` is in the auditor's field names, or, for a record with more or fewer cells than the header, holds only
+    "cells", such as "10 of 9". `accepted` maps the key of each row already accepted, (`invoice_no`, the
     `line_no` as a whole number written without leading zeros), to that row's number. The rules, in this order:
 
+    - first, a record whose width is not the header's: ("cells", "width: not the header's number of cells")
     - each field of FIELDS, in that order, is present and not empty or only spaces: (<field>, "required")
     - `invoice_date` is a date: ("invoice_date", "kind: a date, YYYY-MM-DD")
     - `line_no`, then `quantity`, is digits only, and at least 1: (<field>, "kind: a whole number from 1")
@@ -162,6 +170,8 @@ def row_problem(row: Row, accepted: dict[tuple[str, str], int]) -> tuple[str, st
     - `currency` is one of CURRENCIES, exactly as written, with no spaces: ("currency", "agreed values: GBP, EUR")
     - the key is not in `accepted`: ("invoice_no, line_no", "key: repeats row <n>")
     """
+    if "cells" in row:
+        return "cells", "width: not the header's number of cells"
     for field in FIELDS:
         if not row.get(field, "").strip():
             return field, "required"
@@ -225,11 +235,18 @@ def read_invoice(path: Path, contract: Contract, landed_at: datetime) -> Load:
     """A carrier's CSV file read by the version in force when it landed, every column as text (step 1.2), each
     column renamed to the auditor's field and each charge to the auditor's name, then held to the contract."""
     with path.open(encoding="utf-8", newline="") as file:
-        reader = csv.DictReader(file)
-        version = contract_for(contract, list(reader.fieldnames or []), landed_at)
-        rows = []
-        for raw in reader:
-            row = {version.columns[column]: value for column, value in raw.items()}
+        reader = csv.reader(file)
+        header = next(reader, [])
+        version = contract_for(contract, header, landed_at)
+        rows: list[Row] = []
+        for record in reader:
+            if not record:
+                continue  # a blank line, as DictReader also skips
+            if len(record) != len(header):
+                # A cell too many or too few: quarantined with its width, never read by guessing which cell is which.
+                rows.append({"cells": f"{len(record)} of {len(header)}"})
+                continue
+            row = {version.columns[column]: value for column, value in zip(header, record, strict=True)}
             row["charge"] = version.charges.get(row["charge"], row["charge"].strip().lower())
             rows.append(row)
     return check_rows(rows, path.name, contract.carrier, f"{contract.source} v{version.version}")

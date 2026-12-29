@@ -8,8 +8,8 @@ from invoice_auditor import dispute, evidence
 from invoice_auditor.dispute import KEY_VARIABLE, key_from_environment
 
 
-def test_every_module_reads_its_data_from_the_package_not_the_current_folder(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)  # a folder with none of the data files
+def test_the_data_paths_do_not_depend_on_the_current_folder(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # a folder with none of the data files; the package is already imported
     records, measured = evidence.evidence()
     assert len(records) == 13 and measured["unexplained_pence"] == 0
 

@@ -236,3 +236,10 @@ def test_every_finding_names_the_card_that_priced_it():
 
 def test_the_events_are_each_counted_once_however_often_they_were_sent():
     assert len(EVENTS) == 9
+
+
+@pytest.mark.parametrize("written", ["acm 200101", "200101", "ACM-200101"])
+@pytest.mark.parametrize("now", [EARLY, CLOSED])
+def test_events_are_matched_by_their_normalised_reference_before_and_after_the_month_closes(written, now):
+    agreed, _ = agreed_price(match("detention", 12000, quantity=2), HAULAGE, wait(150, ref=written), now)
+    assert agreed == Money(minor=9000, currency="GBP")

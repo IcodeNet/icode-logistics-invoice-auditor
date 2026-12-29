@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from invoice_auditor.common import Currency, Event, Line, Money, Rounding, bounds, round_minor, to_money
+from invoice_auditor.common import Currency, Event, Line, Money, Rounding, bounds, normalise_ref, round_minor, to_money
 from invoice_auditor.matching import Joined, Match, Shipment, join_lines, latest_shipments, load_updates, november_lines
 
 HERE = Path(__file__).parent / "data"
@@ -154,9 +154,10 @@ def chargeable_kg(shipment: Shipment, card: RateCard) -> tuple[int, str]:
 def visits(events: list[Event], ref: str, postcode: str) -> list[tuple[datetime, datetime | None]]:
     """Every visit of a consignment at its delivery postcode, as step 5.5 finds them, whatever order the events are
     in: each arrival, and the departure that ends it if the next move (arrival or departure, by event time then id)
-    is a departure, or None. Signatures play no part."""
+    is a departure, or None. Signatures play no part. An event's reference is normalised (step 3.2) before it is
+    compared with the shipment's key, because handsets write it many ways."""
     moves = sorted(
-        (event for event in events if event.consignment_ref == ref and event.postcode == postcode),
+        (event for event in events if normalise_ref(event.consignment_ref) == ref and event.postcode == postcode),
         key=lambda event: (event.event_time, event.event_id),
     )
     moves = [event for event in moves if event.kind in ("arrived", "departed")]

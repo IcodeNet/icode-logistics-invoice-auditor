@@ -75,7 +75,13 @@ def test_amounts_written_the_european_way_are_quarantined_by_the_contract_not_tr
 
 def test_a_line_that_is_not_on_the_invoice_stops_the_whole_invoice():
     result, _ = run("invented_line")
-    assert result == ForAPerson(["line 6: ACM-200302 Tail lift 50.00 is not on the invoice"])
+    assert result == ForAPerson(
+        [
+            "line 6: ACM-200302 Tail lift, 1 for 50.00, is not a row of the invoice",
+            "the reply's total 2222.40 is not the invoice's total 2172.40",
+            "the lines add up to 2222.40, and the invoice's total is 2172.40",
+        ]
+    )
 
 
 def test_a_reply_cut_off_at_its_limit_is_for_a_person_even_though_it_parses():
@@ -104,20 +110,66 @@ def line(no, ref, service, quantity, amount):
 def test_an_amount_on_another_consignments_row_is_not_on_the_invoice():
     lines = invoice("extracted").lines
     moved = [*lines[:2], line(3, "ACM-200302", "Transport", 1, "94.40"), *lines[3:]]
-    problems = grounding_problems(changed(moved, total="1506.80"), TEXT)
-    assert problems == ["line 3: ACM-200302 Transport 94.40 is not on the invoice"]
+    problems = grounding_problems(changed(moved), TEXT)
+    assert problems[0] == "line 3: ACM-200302 Transport, 1 for 94.40, is not a row of the invoice"
 
 
 def test_part_of_an_amount_is_not_the_amount():
     lines = invoice("extracted").lines
     part = [*lines[:4], line(5, "ACM-200302", "Pallet exchange", 4, "8.00")]
-    problems = grounding_problems(changed(part, total="2132.40"), TEXT)
-    assert problems == ["line 5: ACM-200302 Pallet exchange 8.00 is not on the invoice"]
+    problems = grounding_problems(changed(part), TEXT)
+    assert problems[0] == "line 5: ACM-200302 Pallet exchange, 4 for 8.00, is not a row of the invoice"
 
 
 def test_lines_that_do_not_add_up_to_the_total_are_named_with_both():
     problems = grounding_problems(changed(invoice("extracted").lines[:4]), TEXT)
     assert problems == ["the lines add up to 2124.40, and the invoice's total is 2172.40"]
+
+
+def test_a_line_left_out_with_the_total_lowered_to_match_is_found_from_the_printed_total():
+    problems = grounding_problems(changed(invoice("extracted").lines[:4], total="2124.40"), TEXT)
+    assert problems == [
+        "the reply's total 2124.40 is not the invoice's total 2172.40",
+        "the lines add up to 2124.40, and the invoice's total is 2172.40",
+    ]
+
+
+def test_a_service_swapped_for_another_on_the_same_row_is_not_a_row_of_the_invoice():
+    lines = invoice("extracted").lines
+    swapped = [*lines[:4], line(5, "ACM-200302", "Tail lift", 4, "48.00")]
+    assert grounding_problems(changed(swapped), TEXT) == [
+        "line 5: ACM-200302 Tail lift, 4 for 48.00, is not a row of the invoice"
+    ]
+
+
+def test_a_quantity_changed_on_the_same_row_is_not_a_row_of_the_invoice():
+    lines = invoice("extracted").lines
+    fewer = [*lines[:3], line(4, "ACM-200302", "Waiting time", 1, "90.00"), lines[4]]
+    assert grounding_problems(changed(fewer), TEXT) == [
+        "line 4: ACM-200302 Waiting time, 1 for 90.00, is not a row of the invoice"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        ({"invoice_date": "2026-10-20"}, "the invoice date 2026-10-20 is not on the invoice"),
+        ({"currency": "GBP"}, "the currency GBP is not the invoice's"),
+    ],
+)
+def test_a_date_or_currency_that_is_not_the_invoices_is_named(fields, problem):
+    assert grounding_problems(changed(**fields), TEXT) == [problem]
+
+
+def test_a_changed_currency_sends_the_invoice_to_a_person():
+    body = json.loads((HERE / "recorded.json").read_text(encoding="utf-8"))["extracted"]
+    reply = json.loads(body["body"]["content"][0]["text"])
+    assert grounding_problems(ExtractedInvoice.model_validate({**reply, "currency": "GBP"}), TEXT)
+
+
+def test_an_invoice_with_no_printed_total_is_for_a_person():
+    text = "\n".join(row for row in TEXT.splitlines() if not row.startswith("Total"))
+    assert grounding_problems(invoice("extracted"), text) == ["the invoice prints no total"]
 
 
 def test_a_total_written_with_a_thousands_comma_is_read_exactly():

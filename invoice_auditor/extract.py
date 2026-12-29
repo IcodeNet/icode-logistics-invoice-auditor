@@ -10,6 +10,7 @@ Run it with `python -m invoice_auditor.extract`.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -110,37 +111,74 @@ def ask_for_invoice(client: anthropic.Anthropic, text: str) -> ParsedMessage[Ext
     )
 
 
+def from_text(written: str) -> Decimal:
+    """An amount the way Acme Euro Transport writes it, 1.180,00, read exactly."""
+    return Decimal(written.replace(".", "").replace(",", "."))
+
+
+def printed_total(text: str) -> Decimal | None:
+    """The total the invoice prints: the last word of the first row that starts with "Total", read with `from_text`,
+    or None when no row starts with "Total" or its last word is not an amount."""
+    for row in text.splitlines():
+        words = row.split()
+        if words and words[0] == "Total":
+            try:
+                return from_text(words[-1])
+            except ArithmeticError:
+                return None
+    return None
+
+
 def grounding_problems(invoice: ExtractedInvoice, text: str) -> list[str]:
     """What the model returned that the invoice's text does not show, one line per problem, in this order:
 
     - the invoice number is not in the text: "the invoice number <invoice_no> is not on the invoice"
-    - for each line whose amount is an amount (AMOUNT), in order: no line of the text holds both its consignment
-      reference and its amount as the text writes it (`as_in_text`): "line <line_no>: <consignment_ref> <service>
-      <amount> is not on the invoice". A line whose amount is not an amount is left to the contract, which
-      quarantines it.
-    - when every line's amount and the total are amounts, and the lines' amounts, added exactly, are not the total:
-      "the lines add up to <sum>, and the invoice's total is <total>", both written with two decimal places.
+    - the invoice date is not in the text: "the invoice date <invoice_date> is not on the invoice"
+    - the currency is not in the text in brackets, as "(EUR)": "the currency <currency> is not the invoice's"
+    - for each line whose amount is an amount (AMOUNT), in order: no row of the text is exactly that line, its
+      consignment reference, its service, its quantity and its amount as the text writes it (`as_in_text`), in that
+      order with only spaces between them: "line <line_no>: <consignment_ref> <service>, <quantity> for <amount>, is
+      not a row of the invoice". A line whose amount is not an amount is left to the contract, which quarantines it.
+    - the total the text prints (`printed_total`), found from the text and never from the reply: when there is none,
+      "the invoice prints no total"; otherwise, when the reply's total is an amount and not that total, "the reply's
+      total <total> is not the invoice's total <printed>", and when every line's amount is an amount and they do not
+      add up to it, "the lines add up to <sum>, and the invoice's total is <printed>". Totals and sums are written
+      with two decimal places.
 
-    An empty list means every line can be found on the invoice and the lines add up.
+    An empty list means every line is a row of the invoice, and the lines add up to the total it prints.
     """
     problems: list[str] = []
     rows = text.splitlines()
     if invoice.invoice_no not in text:
         problems.append(f"the invoice number {invoice.invoice_no} is not on the invoice")
+    if invoice.invoice_date not in text:
+        problems.append(f"the invoice date {invoice.invoice_date} is not on the invoice")
+    if f"({invoice.currency})" not in text:
+        problems.append(f"the currency {invoice.currency} is not the invoice's")
     for line in invoice.lines:
         if not AMOUNT.fullmatch(line.amount):
             continue
-        written = as_in_text(line.amount)
-        if not any(line.consignment_ref in row and written in row.split() for row in rows):
+        service = r"\s+".join(re.escape(word) for word in line.service.split())
+        exact = re.compile(
+            rf"\s*{re.escape(line.consignment_ref)}\s+{service}\s+{line.quantity}\s+{re.escape(as_in_text(line.amount))}\s*"
+        )
+        if not any(exact.fullmatch(row) for row in rows):
             problems.append(
-                f"line {line.line_no}: {line.consignment_ref} {line.service} {line.amount} is not on the invoice"
+                f"line {line.line_no}: {line.consignment_ref} {line.service}, {line.quantity} for {line.amount},"
+                " is not a row of the invoice"
             )
-    amounts = [line.amount for line in invoice.lines]
-    if all(AMOUNT.fullmatch(amount) for amount in [*amounts, invoice.total]):
-        added = sum((Decimal(amount.replace(",", "")) for amount in amounts), Decimal(0))
+    printed = printed_total(text)
+    if printed is None:
+        problems.append("the invoice prints no total")
+        return problems
+    if AMOUNT.fullmatch(invoice.total) and Decimal(invoice.total.replace(",", "")) != printed:
         total = Decimal(invoice.total.replace(",", ""))
-        if added != total:
-            problems.append(f"the lines add up to {added:.2f}, and the invoice's total is {total:.2f}")
+        problems.append(f"the reply's total {total:.2f} is not the invoice's total {printed:.2f}")
+    amounts = [line.amount for line in invoice.lines]
+    if all(AMOUNT.fullmatch(amount) for amount in amounts):
+        added = sum((Decimal(amount.replace(",", "")) for amount in amounts), Decimal(0))
+        if added != printed:
+            problems.append(f"the lines add up to {added:.2f}, and the invoice's total is {printed:.2f}")
     return problems
 
 

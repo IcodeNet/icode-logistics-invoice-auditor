@@ -138,3 +138,20 @@ def test_every_reported_line_says_where_it_came_from():
     assert lines[("INV-8102", 5)].lineage == "acme-haulage-2026-11.csv row 9, acme-haulage-invoices v1, card AH-2026-11"
     assert lines[("NF-3342", 6)].lineage == "acme-northern-2026-11-b.csv row 6, acme-northern-invoices v2, no card"
     assert lines[("ET-5512", 4)].evidence[1] == "40 minutes at €45.00 an hour, rounded half up: €30.00"
+
+
+def test_two_loads_with_the_same_file_name_are_refused_before_anything_is_counted():
+    corrected = LOADS[2].model_copy(update={"read": 6})
+    loads = [*LOADS, corrected]
+    admissions = [*passed(), admit(corrected, CHECKS)]
+    with pytest.raises(ValueError) as refused:
+        report(FINDINGS, loads, admissions)
+    assert str(refused.value) == (
+        "acme-northern-2026-11-b.csv is read more than once, so its lines would be counted twice"
+    )
+
+
+def test_two_gate_records_for_one_file_are_refused():
+    with pytest.raises(ValueError) as refused:
+        control_totals(LOADS, [*passed(), passed()[0]])
+    assert str(refused.value) == "acme-northern-2026-11-a.csv has more than one record from the gate"

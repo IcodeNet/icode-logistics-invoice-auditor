@@ -166,7 +166,17 @@ def control_totals(loads: list[Load], admissions: list[Admission]) -> dict[Key, 
 
 
 def passed_files(loads: list[Load], admissions: list[Admission]) -> set[str]:
-    """The files of the loads that passed the gate. A load with no admission raises ValueError."""
+    """The files of the loads that passed the gate. A load is known by its file's name, so two loads, or two
+    admissions, with the same name raise ValueError before anything is counted: "<file> is read more than once, so its
+    lines would be counted twice" (or "has more than one record from the gate"). A load with no admission raises
+    ValueError."""
+    for names, what in (
+        ([load.file for load in loads], "is read more than once, so its lines would be counted twice"),
+        ([admission.file for admission in admissions], "has more than one record from the gate"),
+    ):
+        repeated = [name for place, name in enumerate(names) if name in names[:place]]
+        if repeated:
+            raise ValueError(f"{repeated[0]} {what}")
     gate = {admission.file: admission for admission in admissions}
     for load in loads:
         if load.file not in gate:

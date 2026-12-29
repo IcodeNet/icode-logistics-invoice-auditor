@@ -146,3 +146,17 @@ def test_a_case_with_no_difference_found_says_no():
     records = [record("G05", ("overcharged", 2500), ("waiting for evidence", None))]
     note = handover_note(CRITERIA, measure(records, None, None, PEOPLE), records)
     assert "G05: expected overcharged by 2500 pence, found waiting for evidence by no pence" in note
+
+
+def test_what_a_model_reads_is_scanned_decoded_not_as_escaped_json():
+    import json
+
+    import httpx2
+
+    from invoice_auditor.evidence import request_texts
+
+    note = {"lines": [{"note": "call 07700\t900218"}]}
+    body = {"system": "s", "messages": [{"role": "user", "content": json.dumps(note)}]}
+    request = httpx2.Request("POST", "https://model.example/v1/messages", json=body)
+    sent = request_texts([request])
+    assert measure([], None, sent, PEOPLE)["personal_data_to_model"] == 1

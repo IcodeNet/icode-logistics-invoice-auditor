@@ -164,14 +164,16 @@ def model_input(findings: list[Finding], carrier: str, people: list[Person], key
     {"carrier": <carrier>, "lines": [...], "total": <the differences added up>}, where each line is one overcharged
     finding of that carrier, in the order of `findings`: "invoice_no", "line_no", "consignment_ref", "charge",
     "billed", "agreed", "difference" (each written as Money prints it, such as "£30.00"), "evidence" (the finding's
-    list), and "note", the line's note after `redact` with the names of everyone in `people`. Nothing else: no file,
-    row or customer. A carrier with nothing overcharged raises ValueError: "<carrier> has nothing to dispute". The
+    list), and "note", the line's note; the charge, every step of the evidence and the note each after `redact` with
+    the names of everyone in `people`, because a carrier's text can name a person anywhere. Nothing else: no file, row
+    or customer. A carrier with nothing overcharged raises ValueError: "<carrier> has nothing to dispute". The
     lines are all in one currency, the card's.
     """
     lines = [f for f in findings if f.line.carrier == carrier and f.status == "overcharged"]
     if not lines:
         raise ValueError(f"{carrier} has nothing to dispute")
     total = Money(minor=sum(f.difference.minor for f in lines if f.difference), currency=lines[0].billed.currency)
+    names = [person.name for person in people]
     return {
         "carrier": carrier,
         "lines": [
@@ -179,12 +181,12 @@ def model_input(findings: list[Finding], carrier: str, people: list[Person], key
                 "invoice_no": f.line.invoice_no,
                 "line_no": f.line.line_no,
                 "consignment_ref": f.line.consignment_ref,
-                "charge": f.line.charge,
+                "charge": redact(f.line.charge, names, key),
                 "billed": str(f.billed),
                 "agreed": str(f.agreed),
                 "difference": str(f.difference),
-                "evidence": f.evidence,
-                "note": redact(f.line.note, [person.name for person in people], key),
+                "evidence": [redact(step, names, key) for step in f.evidence],
+                "note": redact(f.line.note, names, key),
             }
             for f in lines
         ],
@@ -199,7 +201,8 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
       once, and never the name itself, because this message is shown and logged;
     - a phone number (PHONE): "the draft holds a phone number";
     - for each line of `sent`, in order, no line of the text holding both "<invoice_no> line <line_no>" and its
-      difference: "the draft does not give <invoice_no> line <line_no> with its difference, <difference>";
+      difference, each as whole words, so that "INV-8102 line 1" is not found in "INV-8102 line 10": "the draft
+      does not give <invoice_no> line <line_no> with its difference, <difference>";
     - the total is not in the text: "the draft does not ask for the total, <total>".
     """
     problems: list[str] = []
@@ -210,7 +213,10 @@ def draft_problems(text: str, sent: dict[str, Any], people: list[Person]) -> lis
     rows = text.splitlines()
     for line in sent["lines"]:
         label = f"{line['invoice_no']} line {line['line_no']}"
-        if not any(label in row and line["difference"] in row for row in rows):
+        # Whole words only: "INV-8102 line 1" is not in "INV-8102 line 10".
+        found_label = re.compile(rf"(?<![\w-]){re.escape(label)}(?!\w)")
+        found_difference = re.compile(rf"(?<![\w.,]){re.escape(line['difference'])}(?![\w])")
+        if not any(found_label.search(row) and found_difference.search(row) for row in rows):
             problems.append(f"the draft does not give {label} with its difference, {line['difference']}")
     if sent["total"] not in text:
         problems.append(f"the draft does not ask for the total, {sent['total']}")

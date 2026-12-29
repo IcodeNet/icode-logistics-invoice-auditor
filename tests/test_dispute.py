@@ -154,3 +154,21 @@ def test_an_approved_draft_is_sent_once_with_who_approved_it():
     outbox = []
     sent = send(draft, Approval(by="Accounts payable lead", sha256=draft.sha256), outbox)
     assert outbox == [sent] and sent.approved_by == "Accounts payable lead" and sent.text == draft.text
+
+
+def test_a_name_or_number_in_the_charge_or_the_evidence_is_redacted_too():
+    finding = next(f for f in FINDINGS if (f.line.invoice_no, f.line.line_no) == ("INV-8102", 1))
+    line = finding.line.model_copy(update={"charge": "delivery for Dee Marsh"})
+    named = finding.model_copy(update={"line": line, "evidence": [*finding.evidence, "call 07700 900218"]})
+    sent = model_input([named], "Acme Haulage", PEOPLE, EXAMPLE_KEY)
+    text = json.dumps(sent)
+    assert "Marsh" not in text and "900218" not in text
+    assert sent["lines"][0]["charge"] == f"delivery for [{pseudonym('Dee Marsh', EXAMPLE_KEY)}]"
+    assert sent["lines"][0]["evidence"][-1] == f"call {PHONE_PLACEHOLDER}"
+
+
+def test_line_1_is_not_found_in_line_10():
+    one = {**haulage()["lines"][0], "difference": "£5.00"}
+    text = "INV-8102 line 10, a difference of £5.00\nTotal £5.00"
+    problems = draft_problems(text, {"lines": [one], "total": "£5.00"}, PEOPLE)
+    assert problems == ["the draft does not give INV-8102 line 1 with its difference, £5.00"]

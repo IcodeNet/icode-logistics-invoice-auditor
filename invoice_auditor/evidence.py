@@ -150,9 +150,32 @@ def run_golden(cases: list[Case], cards: dict[str, RateCard], history: list[Paid
     return records
 
 
+def strings_in(value: object) -> list[str]:
+    """Every string inside a JSON value, and inside any string that is itself JSON, decoded."""
+    if isinstance(value, str):
+        try:
+            inner = json.loads(value)
+        except ValueError:
+            return [value]
+        return strings_in(inner) if isinstance(inner, (dict, list)) else [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in strings_in(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in strings_in(item)]
+    return []
+
+
 def request_texts(requests: list[httpx2.Request]) -> list[str]:
-    """The body of every request sent to a model, as text."""
-    return [request.content.decode("utf-8") for request in requests]
+    """What every request sent to a model says, decoded: the system prompt and every message's text, with any JSON
+    inside a message read too, so that a name or a number is found as the model would read it, never in its escaped
+    form in the request's body."""
+    texts: list[str] = []
+    for request in requests:
+        body = json.loads(request.content)
+        texts += strings_in(body.get("system", ""))
+        for message in body.get("messages", []):
+            texts += strings_in(message.get("content", ""))
+    return texts
 
 
 def share(part: int, whole: int) -> Decimal | None:

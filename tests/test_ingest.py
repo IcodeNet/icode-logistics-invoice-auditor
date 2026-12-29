@@ -229,3 +229,27 @@ def test_a_restart_from_the_start_stores_nothing_new():
     store = EventStore()
     consume(FakeConsumer(), store)
     assert consume(FakeConsumer(), store) == 0 and len(store.events) == 9
+
+
+def test_a_header_that_names_a_column_twice_is_refused():
+    with pytest.raises(ValueError) as refused:
+        contract_for(NORTHERN, [*OLD_HEADER[:6], "Net", "Net", "Currency"], at("2026-11-10T06:45:00+00:00"))
+    assert str(refused.value) == "acme-northern-invoices: the header repeats Net"
+
+
+def test_a_record_with_a_cell_too_many_or_too_few_is_quarantined_with_its_width(tmp_path):
+    path = tmp_path / "acme-northern-2026-11-a.csv"
+    lines = (HERE / "acme-northern-2026-11-a.csv").read_text(encoding="utf-8").splitlines()
+    lines[1] += ",an extra cell"
+    lines[2] = lines[2].rsplit(",", 1)[0]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    load = read_invoice(path, NORTHERN, at("2026-11-10T06:45:00+00:00"))
+    assert load.read == 5 and len(load.lines) == 2
+    assert [(q.row, q.column, q.value, q.rule) for q in load.quarantined][:2] == [
+        (1, "cells", "9 of 8", "width: not the header's number of cells"),
+        (2, "cells", "7 of 8", "width: not the header's number of cells"),
+    ]
+
+
+def test_a_record_with_the_wrong_width_breaks_that_rule_first():
+    assert row_problem({"cells": "9 of 8"}, {}) == ("cells", "width: not the header's number of cells")
