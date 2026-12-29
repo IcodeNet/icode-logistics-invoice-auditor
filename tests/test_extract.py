@@ -80,6 +80,7 @@ def test_a_line_that_is_not_on_the_invoice_stops_the_whole_invoice():
     assert result == ForAPerson(
         [
             "line 6: ACM-200302 Tail lift, 1 for 50.00, is not a row of the invoice",
+            "line 6 is not a place in the table, which has 5 rows",
             "the reply's total 2222.40 is not the invoice's total 2172.40",
             "the lines add up to 2222.40, and the invoice's total is 2172.40",
         ]
@@ -330,3 +331,33 @@ def test_the_model_is_sent_the_text_with_names_and_mobile_numbers_redacted():
     extract(client, text, "ET-5512.txt", EURO, PEOPLE, EXAMPLE_KEY)
     body = json.loads(sent[0].content)["messages"][0]["content"]
     assert "Marsh" not in body and "900218" not in body and PHONE_PLACEHOLDER in body
+
+
+@pytest.mark.parametrize("number", [0, 6, -1])
+def test_a_line_outside_the_table_is_refused_whatever_its_amount(number):
+    lines = invoice("extracted").lines
+    extra = line(number, "ACM-200301", "Transport", 1, "1.180,00")
+    problems = grounding_problems(changed([extra, *lines]), TEXT)
+    assert problems[0] == f"line {number} is not a place in the table, which has 5 rows"
+
+
+def test_an_extra_line_with_a_bad_amount_never_shifts_the_rows_lineage():
+    client, _ = recorded_client("extracted")
+    lines = invoice("extracted").lines
+    extra = line(0, "ACM-200301", "Transport", 1, "1.180,00")
+    import httpx2
+
+    from invoice_auditor import extract as main
+
+    body = json.loads((HERE / "recorded.json").read_text(encoding="utf-8"))["extracted"]["body"]
+    reply = json.loads(body["content"][0]["text"])
+    reply["lines"] = [extra.model_dump(), *[x.model_dump() for x in lines]]
+    shifted = {**body, "content": [{"type": "text", "text": json.dumps(reply)}]}
+    client = main.anthropic.Anthropic(
+        api_key="test-key-not-real",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(lambda request: httpx2.Response(200, json=shifted))),
+        max_retries=0,
+    )
+    result = extract(client, TEXT, "ET-5512.txt", EURO, PEOPLE, EXAMPLE_KEY)
+    assert isinstance(result, ForAPerson)
+    assert result.reasons[0] == "line 0 is not a place in the table, which has 5 rows"
